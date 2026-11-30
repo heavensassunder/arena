@@ -1,0 +1,24 @@
+[Desktop Entry]
+Version=1.0
+Type=Application
+Name=Arena AI
+GenericName=AI Assistant
+Comment=Dedicated Linux desktop application for Arena.ai
+Exec=@EXEC_PATH@ %U
+TryExec=@EXEC_PATH@
+Icon=@ICON_VALUE@
+Terminal=false
+Categories=Network;Development;Utility;Chat;
+Keywords=arena;ai;llm;chat;coding;agent;arena.ai;
+StartupNotify=true
+StartupWMClass=arena-ai
+MimeType=x-scheme-handler/arena;
+Actions=NewChat;LightweightMode;
+
+[Desktop Action NewChat]
+Name=New Chat
+Exec=@EXEC_PATH@ --new-chat
+
+[Desktop Action LightweightMode]
+Name=Open in Lightweight Mode
+Exec=@EXEC_PATH@ --lightweight

@@ -1,0 +1,54 @@
+{
+  "name": "arena-ai",
+  "productName": "Arena AI",
+  "version": "1.0.0",
+  "description": "Dedicated Linux desktop application for Arena.ai",
+  "author": "Arena Desktop Contributors",
+  "license": "MIT",
+  "homepage": "https://arena.ai",
+  "main": "src/main.js",
+  "scripts": {
+    "start": "electron . --ozone-platform-hint=auto",
+    "icons": "node scripts/generate-icons.js",
+    "build": "./build.sh",
+    "dist": "electron-builder --linux deb AppImage",
+    "dist:deb": "electron-builder --linux deb",
+    "dist:dir": "electron-builder --linux dir",
+    "test": "node --test test/*.test.js"
+  },
+  "devDependencies": {
+    "@resvg/resvg-js": "^2.6.2",
+    "electron": "^33.3.1",
+    "electron-builder": "^25.1.8"
+  },
+  "build": {
+    "appId": "ai.arena.desktop",
+    "productName": "Arena AI",
+    "executableName": "arena-ai",
+    "files": [
+      "src/**/*",
+      "assets/icons/**/*",
+      "package.json"
+    ],
+    "linux": {
+      "category": "Network",
+      "synopsis": "Standalone Linux desktop app for Arena.ai",
+      "maintainer": "Arena Desktop <support@arena.ai>",
+      "icon": "assets/icons",
+      "target": [
+        "deb",
+        "AppImage"
+      ],
+      "desktop": {
+        "entry": {
+          "Name": "Arena AI",
+          "GenericName": "AI Assistant",
+          "Comment": "Dedicated desktop app for Arena.ai",
+          "StartupWMClass": "arena-ai",
+          "Categories": "Network;Development;Utility;Chat;",
+          "Keywords": "arena;ai;llm;chat;coding;agent;"
+        }
+      }
+    }
+  }
+}

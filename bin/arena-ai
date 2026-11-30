@@ -1,0 +1,153 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+SOURCE="${BASH_SOURCE[0]}"
+while [ -h "$SOURCE" ]; do
+  DIR="$(cd -P "$(dirname "$SOURCE")" && pwd)"
+  SOURCE="$(readlink "$SOURCE")"
+  [[ "$SOURCE" != /* ]] && SOURCE="$DIR/$SOURCE"
+done
+BIN_DIR="$(cd -P "$(dirname "$SOURCE")" && pwd)"
+APP_DIR="$(cd -P "$BIN_DIR/.." && pwd)"
+
+ARENA_URL="https://arena.ai"
+CONFIG_ROOT="${XDG_CONFIG_HOME:-$HOME/.config}/arena-ai"
+FORCE_LIGHTWEIGHT=0
+PASS_ARGS=()
+
+for arg in "$@"; do
+  case "$arg" in
+    --lightweight|--browser)
+      FORCE_LIGHTWEIGHT=1
+      ;;
+    --new-chat)
+      ARENA_URL="https://arena.ai/"
+      PASS_ARGS+=("$arg")
+      ;;
+    arena://*)
+      SUBPATH="${arg#arena://}"
+      SUBPATH="${SUBPATH#/}"
+      if [ -n "$SUBPATH" ]; then
+        ARENA_URL="https://arena.ai/$SUBPATH"
+      fi
+      PASS_ARGS+=("$arg")
+      ;;
+    https://arena.ai*|https://*.arena.ai*)
+      ARENA_URL="$arg"
+      PASS_ARGS+=("$arg")
+      ;;
+    *)
+      PASS_ARGS+=("$arg")
+      ;;
+  esac
+done
+
+# 1. Primary Engine: Standalone Electron App
+if [ "$FORCE_LIGHTWEIGHT" -eq 0 ]; then
+  ELECTRON_DIST_BIN="$APP_DIR/node_modules/electron/dist/electron"
+  SANDBOX_FLAGS=()
+
+  if [ -x "$ELECTRON_DIST_BIN" ]; then
+    # Ubuntu 24.04+ restricts unprivileged userns unless chrome-sandbox is setuid root
+    CHROME_SANDBOX="$APP_DIR/node_modules/electron/dist/chrome-sandbox"
+    if [ ! -u "$CHROME_SANDBOX" ]; then
+      SANDBOX_FLAGS+=("--no-sandbox")
+    fi
+    exec "$ELECTRON_DIST_BIN" "$APP_DIR" \
+      --class=arena-ai \
+      --ozone-platform-hint=auto \
+      "${SANDBOX_FLAGS[@]}" \
+      "${PASS_ARGS[@]}"
+  fi
+
+  if command -v electron >/dev/null 2>&1; then
+    exec electron "$APP_DIR" \
+      --class=arena-ai \
+      --ozone-platform-hint=auto \
+      "${PASS_ARGS[@]}"
+  fi
+fi
+
+# 2. Fallback Engine A: Chromium-based Chromeless App Mode (--app)
+CHROMIUM_CANDIDATES=(
+  google-chrome-stable
+  google-chrome
+  chromium
+  chromium-browser
+  brave-browser
+  brave
+  microsoft-edge-stable
+  microsoft-edge
+  vivaldi-stable
+  vivaldi
+)
+
+for candidate in "${CHROMIUM_CANDIDATES[@]}"; do
+  if command -v "$candidate" >/dev/null 2>&1; then
+    PROFILE_DIR="$CONFIG_ROOT/browser-profile"
+    mkdir -p "$PROFILE_DIR"
+    exec "$candidate" \
+      --app="$ARENA_URL" \
+      --class=arena-ai \
+      --user-data-dir="$PROFILE_DIR" \
+      --no-first-run \
+      --no-default-browser-check \
+      --ozone-platform-hint=auto \
+      --enable-features=WaylandWindowDecorations,WebRTCPipeWireCapturer
+  fi
+done
+
+# Check Flatpak Chromium/Chrome/Brave if native binary wasn't found
+if command -v flatpak >/dev/null 2>&1; then
+  FLATPAK_BROWSERS=(
+    com.google.Chrome
+    org.chromium.Chromium
+    com.brave.Browser
+    com.microsoft.Edge
+  )
+  for fp in "${FLATPAK_BROWSERS[@]}"; do
+    if flatpak info "$fp" >/dev/null 2>&1; then
+      PROFILE_DIR="$CONFIG_ROOT/browser-profile"
+      mkdir -p "$PROFILE_DIR"
+      exec flatpak run "$fp" \
+        --app="$ARENA_URL" \
+        --class=arena-ai \
+        --user-data-dir="$PROFILE_DIR" \
+        --no-first-run \
+        --no-default-browser-check
+    fi
+  done
+fi
+
+# 3. Fallback Engine B: Firefox Chromeless App Profile (hides tabs & URL bar)
+if command -v firefox >/dev/null 2>&1 || command -v firefox-esr >/dev/null 2>&1; then
+  FF_BIN="$(command -v firefox || command -v firefox-esr)"
+  FF_PROFILE="$CONFIG_ROOT/firefox-app-profile"
+  mkdir -p "$FF_PROFILE/chrome"
+
+  cat > "$FF_PROFILE/user.js" <<'EOF'
+user_pref("toolkit.legacyUserProfileCustomizations.stylesheets", true);
+user_pref("browser.tabs.warnOnClose", false);
+user_pref("browser.shell.checkDefaultBrowser", false);
+user_pref("datareporting.policy.dataSubmissionPolicyBypassNotification", true);
+EOF
+
+  cat > "$FF_PROFILE/chrome/userChrome.css" <<'EOF'
+@namespace url("http://www.mozilla.org/keymaster/gatekeeper/there.is.only.xul");
+#TabsToolbar, #nav-bar, #PersonalToolbar, #sidebar-box, #sidebar-splitter {
+  visibility: collapse !important;
+}
+EOF
+
+  exec "$FF_BIN" \
+    --class arena-ai \
+    --name arena-ai \
+    --profile "$FF_PROFILE" \
+    --no-remote \
+    --new-instance \
+    "$ARENA_URL"
+fi
+
+echo "Error: Could not find Electron runtime or a compatible Linux web engine." >&2
+echo "Run './install.sh' inside the arena repository to install the Electron runtime." >&2
+exit 1

@@ -1,0 +1,71 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="512" height="512" viewBox="0 0 512 512" fill="none">
+  <defs>
+    <!-- Background obsidian gradient -->
+    <linearGradient id="bgGrad" x1="64" y1="36" x2="448" y2="484" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#1A1F2E"/>
+      <stop offset="45%" stop-color="#0E111A"/>
+      <stop offset="100%" stop-color="#07090E"/>
+    </linearGradient>
+
+    <!-- Subtle ambient stage glow -->
+    <radialGradient id="ambientGlow" cx="256" cy="276" r="205" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#6366F1" stop-opacity="0.36"/>
+      <stop offset="55%" stop-color="#22D3EE" stop-opacity="0.12"/>
+      <stop offset="100%" stop-color="#07090E" stop-opacity="0"/>
+    </radialGradient>
+
+    <!-- Rim border gradient -->
+    <linearGradient id="rimGrad" x1="60" y1="32" x2="452" y2="480" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#FFFFFF" stop-opacity="0.28"/>
+      <stop offset="45%" stop-color="#94A3B8" stop-opacity="0.08"/>
+      <stop offset="100%" stop-color="#38BDF8" stop-opacity="0.34"/>
+    </linearGradient>
+
+    <!-- Primary emblem gradient -->
+    <linearGradient id="pillarGrad" x1="256" y1="104" x2="256" y2="392" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#FFFFFF"/>
+      <stop offset="65%" stop-color="#EEF2FF"/>
+      <stop offset="100%" stop-color="#C7D2FE"/>
+    </linearGradient>
+
+    <!-- Arena horizon arc gradient -->
+    <linearGradient id="arcGrad" x1="120" y1="312" x2="392" y2="276" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#818CF8"/>
+      <stop offset="50%" stop-color="#38BDF8"/>
+      <stop offset="100%" stop-color="#34D399"/>
+    </linearGradient>
+
+    <!-- Drop shadow for desktop icon depth -->
+    <filter id="cardShadow" x="8" y="12" width="496" height="496" filterUnits="userSpaceOnUse" color-interpolation-filters="sRGB">
+      <feDropShadow dx="0" dy="10" stdDeviation="12" flood-color="#000000" flood-opacity="0.45"/>
+    </filter>
+  </defs>
+
+  <!-- Squircle App Tile -->
+  <g filter="url(#cardShadow)">
+    <rect x="32" y="28" width="448" height="448" rx="102" fill="url(#bgGrad)"/>
+    <rect x="32" y="28" width="448" height="448" rx="102" fill="url(#ambientGlow)"/>
+    <rect x="33.5" y="29.5" width="445" height="445" rx="100.5" stroke="url(#rimGrad)" stroke-width="3"/>
+  </g>
+
+  <!-- Subtle Arena Orbital Ring -->
+  <ellipse cx="256" cy="322" rx="146" ry="44" stroke="url(#arcGrad)" stroke-opacity="0.28" stroke-width="6"/>
+
+  <!-- Geometric "A" Pillars (Arena Monogram with crisp tall inner arch) -->
+  <path
+    d="M256 102C266.8 102 276.5 108.4 280.9 118.3L384.2 350.6C389.8 363.2 380.6 377.5 366.8 377.5H333.5C324.4 377.5 316.2 372.1 312.5 363.8L256 234.5L199.5 363.8C195.8 372.1 187.6 377.5 178.5 377.5H145.2C131.4 377.5 122.2 363.2 127.8 350.6L231.1 118.3C235.5 108.4 245.2 102 256 102Z"
+    fill="url(#pillarGrad)"
+  />
+
+  <!-- Sweeping Arena Horizon Bridge (crossbar of the A) -->
+  <path
+    d="M122 314C172 274 218 260 256 260C294 260 340 274 390 314C395.5 318.4 390.2 326.8 383.7 324.2C337.5 305.5 295.2 296 256 296C216.8 296 174.5 305.5 128.3 324.2C121.8 326.8 116.5 318.4 122 314Z"
+    fill="url(#arcGrad)"
+  />
+
+  <!-- Luminous AI Spark floating above the Arena horizon -->
+  <path
+    d="M256 320L262.5 335.5L278 342L262.5 348.5L256 364L249.5 348.5L234 342L249.5 335.5L256 320Z"
+    fill="#38BDF8"
+  />
+</svg>
