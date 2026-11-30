@@ -2,23 +2,19 @@
 Version=1.0
 Type=Application
 Name=Arena AI
-GenericName=AI Assistant
-Comment=Dedicated Linux desktop application for Arena.ai
+GenericName=Arena AI Personal Browser
+Comment=Dedicated personal browser application for Arena.ai
 Exec=@EXEC_PATH@ %U
 TryExec=@EXEC_PATH@
 Icon=@ICON_VALUE@
 Terminal=false
-Categories=Network;Development;Utility;Chat;
-Keywords=arena;ai;llm;chat;coding;agent;arena.ai;
+Categories=Network;WebBrowser;Development;Utility;
+Keywords=arena;ai;browser;llm;chat;coding;agent;arena.ai;
 StartupNotify=true
 StartupWMClass=arena-ai
 MimeType=x-scheme-handler/arena;
-Actions=NewChat;LightweightMode;
+Actions=NewChat;
 
 [Desktop Action NewChat]
-Name=New Chat
+Name=New Arena Session
 Exec=@EXEC_PATH@ --new-chat
-
-[Desktop Action LightweightMode]
-Name=Open in Lightweight Mode
-Exec=@EXEC_PATH@ --lightweight

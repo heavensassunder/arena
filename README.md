@@ -1,6 +1,6 @@
-# Arena AI — Linux Desktop App
+# Arena AI — Standalone Linux Personal Browser
 
-A dedicated standalone Linux desktop application for **[arena.ai](https://arena.ai)** with a custom Desktop front-page icon, system launcher integration, persistent sessions, and native desktop controls.
+A dedicated native Linux personal browser built exclusively for **[arena.ai](https://arena.ai)** — completely independent of Chrome, Firefox, or Electron, with its own WebKit2GTK browser engine, persistent login storage, custom dark UI, and a Desktop front-page icon.
 
 <p align="center">
   <img src="assets/icons/256x256.png" width="128" height="128" alt="Arena AI Desktop Icon" />
@@ -8,61 +8,49 @@ A dedicated standalone Linux desktop application for **[arena.ai](https://arena.
 
 ## Features
 
-- **Desktop Front-Page & App Launcher Icon**: Places a trusted, double-clickable **Arena AI** icon directly on your Linux Desktop (`~/Desktop/arena-ai.desktop`) and in your system application menu (`StartupWMClass=arena-ai` for proper dock/taskbar grouping).
-- **True Standalone App Experience**:
-  - No browser address bar, tab clutter, or bookmarks bar.
-  - Remembers window size, screen position, maximized state, zoom level, and last visited Arena session across restarts.
-  - **System Tray** icon with quick Show/Hide, New Chat, Always-on-Top pin, and Minimize-to-Tray on close.
-  - **Global Summon Shortcut** (`Ctrl+Shift+A`) to bring Arena AI to the front or hide it from anywhere.
-  - **Built-in Find in Page** (`Ctrl+F`) floating search bar.
-  - **Offline Auto-Recovery**: Displays a native dark reconnection screen if Wi-Fi drops and automatically reloads `arena.ai` once back online.
-- **Seamless Sign-In & External Links**:
-  - Uses a clean Linux Chrome User-Agent and persistent isolated session (`persist:arena`) so Google OAuth, GitHub OAuth, and Cloudflare verification work smoothly.
-  - External links clicked inside chats open automatically in your default system browser.
-- **Wayland & X11 Native**: Automatic Ozone/Wayland window decoration and PipeWire support for crisp HiDPI rendering.
-- **Dual-Engine Fallback**: Uses the standalone Electron runtime by default, and automatically falls back to a chromeless isolated app window (Chrome / Chromium / Brave / Edge / Firefox SSB profile) if installed with `--lightweight` or without Node.js.
+- **Its Own Native Personal Browser Engine**:
+  - Powered directly by Linux **GTK3 + WebKit2GTK** (with automatic **QtWebEngine** backup), requiring no external Chrome, Chromium, Firefox, or Node/Electron installation.
+  - Works natively on both **`x86_64`** and **`aarch64` (ARM64)**, as a standard user or **`root@localhost`** (including PRoot / container / VNC / Wayland / X11 desktops).
+  - Auto-installs its native WebKit2GTK engine automatically on first run if not yet present on your system.
+- **Desktop Front-Page & App Menu Icon**:
+  - Places an executable, trusted **Arena AI** icon directly on your Desktop (`~/Desktop/arena-ai.desktop` or `/root/Desktop/arena-ai.desktop`) and in your system application launcher (`StartupWMClass=arena-ai`).
+- **App-Like Personal Browser Controls**:
+  - Custom dark obsidian toolbar with Back, Forward, Reload, **Arena Home (`Ctrl+N`)**, route/URL bar (`Ctrl+L`), **Always-on-Top** pin (`Ctrl+Shift+T`), and **Immersive App-Only Mode (`Ctrl+Shift+B`)** to hide the toolbar completely.
+  - Hidden tab bar when a single Arena session is open; automatically reveals sleek dark tabs when opening additional tabs (`Ctrl+T`) or OAuth sign-in popups (`window.opener` preserved for Google/GitHub sign-in).
+  - Persistent SQLite cookies, `LocalStorage`, window size, zoom level, and last visited `arena.ai` page across restarts.
+  - Built-in **Find in Page (`Ctrl+F`)**, file upload/download support (`~/Downloads`), and dark offline auto-reconnect screen.
 
-## Quick Install (Desktop Icon + App Menu)
-
-Clone the repository and run the installer:
+## Quick Install & Run
 
 ```bash
-chmod +x install.sh
+git clone https://github.com/heavensassunder/arena.git
+cd arena
 ./install.sh
+arena-ai
 ```
 
-Want a zero-download instant install using an isolated chromeless app window?
+*(You can also run `./bin/arena-ai` directly — on first launch it automatically installs the native WebKit2GTK runtime if missing and sets up your Desktop icon.)*
 
-```bash
-./install.sh --lightweight
-```
-
-## Build a `.deb` / AppImage Package
-
-Build a portable Debian/Ubuntu/Mint `.deb` package into `dist/`:
+## Build a `.deb` Package
 
 ```bash
 ./build.sh
-sudo dpkg -i dist/arena-ai_1.0.0_all.deb
-```
-
-To bundle a full self-contained Electron `.deb` and `.AppImage`:
-
-```bash
-./build.sh --electron
+apt install ./dist/arena-ai_2.0.0_all.deb
 ```
 
 ## Keyboard Shortcuts
 
 | Shortcut | Action |
 | :--- | :--- |
-| `Ctrl + Shift + A` | Summon / Hide Arena AI globally |
-| `Ctrl + N` | New Chat (`https://arena.ai`) |
-| `Ctrl + F` | Find in Page |
+| `Ctrl + N` | Arena Home / New Chat (`https://arena.ai`) |
+| `Ctrl + T` / `Ctrl + W` | Open New Arena Tab / Close Tab |
+| `Ctrl + Shift + B` | Toggle Immersive Borderless App View (hide/show toolbar) |
 | `Ctrl + Shift + T` | Toggle Always on Top |
-| `Alt + Left` / `Alt + Right` | Navigate Back / Forward |
+| `Ctrl + L` | Focus Address / Route Bar |
+| `Ctrl + F` | Find in Page |
+| `Alt + Left` / `Alt + Right` | Back / Forward |
 | `Ctrl + R` / `Ctrl + Shift + R` | Reload / Hard Reload |
-| `Ctrl + =` / `Ctrl + -` / `Ctrl + 0` | Zoom In / Out / Reset |
+| `Ctrl + +` / `Ctrl + -` / `Ctrl + 0` | Zoom In / Out / Reset |
 | `F11` | Toggle Fullscreen |
 | `Ctrl + Q` | Quit Arena AI |
 
@@ -70,6 +58,6 @@ To bundle a full self-contained Electron `.deb` and `.AppImage`:
 
 ```bash
 ./uninstall.sh
-# Or remove saved login session & settings as well:
+# Or remove saved login cookies & settings too:
 ./uninstall.sh --purge
 ```
