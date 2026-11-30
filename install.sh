@@ -3,19 +3,18 @@ set -euo pipefail
 
 REPO_DIR="$(cd -P "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 APP_ID="arena-ai"
-INSTALL_DIR="${XDG_DATA_HOME:-$HOME/.local/share}/arena-ai"
-BIN_DIR="$HOME/.local/bin"
-APPS_DIR="${XDG_DATA_HOME:-$HOME/.local/share}/applications"
-ICONS_BASE="${XDG_DATA_HOME:-$HOME/.local/share}/icons/hicolor"
-PIXMAPS_DIR="${XDG_DATA_HOME:-$HOME/.local/share}/pixmaps"
+IS_ROOT=0
+if [ "$(id -u)" -eq 0 ]; then
+  IS_ROOT=1
+fi
 
-LIGHTWEIGHT_ONLY=0
+SKIP_DEPS=0
 CREATE_DESKTOP_ICON=1
 
 for arg in "$@"; do
   case "$arg" in
-    --lightweight|--browser)
-      LIGHTWEIGHT_ONLY=1
+    --skip-deps)
+      SKIP_DEPS=1
       ;;
     --no-desktop-icon)
       CREATE_DESKTOP_ICON=0
@@ -24,12 +23,12 @@ for arg in "$@"; do
       cat <<'EOF'
 Usage: ./install.sh [OPTIONS]
 
-Installs Arena AI as a standalone Linux desktop application with an icon on
-your Desktop front page and in your system application launcher.
+Installs Arena AI's standalone Linux personal browser, system launcher entry,
+and Desktop front-page icon.
 
 Options:
-  --lightweight       Skip Electron download and use chromeless native browser app mode
-  --no-desktop-icon   Do not place a shortcut icon on ~/Desktop
+  --skip-deps         Skip package manager check for WebKit2GTK runtime
+  --no-desktop-icon   Do not create shortcut icon on Desktop
   -h, --help          Show this help message
 EOF
       exit 0
@@ -37,44 +36,79 @@ EOF
   esac
 done
 
-echo "==> Installing Arena AI Desktop App..."
-
-# 1. Copy application files to ~/.local/share/arena-ai
-mkdir -p "$INSTALL_DIR" "$BIN_DIR" "$APPS_DIR" "$PIXMAPS_DIR"
-rm -rf "$INSTALL_DIR/src" "$INSTALL_DIR/assets" "$INSTALL_DIR/bin" "$INSTALL_DIR/desktop"
-cp -r "$REPO_DIR/src" "$REPO_DIR/assets" "$REPO_DIR/bin" "$REPO_DIR/desktop" "$INSTALL_DIR/"
-cp "$REPO_DIR/package.json" "$INSTALL_DIR/package.json"
-chmod +x "$INSTALL_DIR/bin/arena-ai"
-
-# 2. Install standalone Electron runtime (unless --lightweight requested)
-if [ "$LIGHTWEIGHT_ONLY" -eq 0 ]; then
-  if [ -x "$REPO_DIR/node_modules/electron/dist/electron" ] && [ ! -x "$INSTALL_DIR/node_modules/electron/dist/electron" ]; then
-    echo "==> Copying local Electron runtime..."
-    mkdir -p "$INSTALL_DIR/node_modules"
-    cp -a "$REPO_DIR/node_modules/electron" "$INSTALL_DIR/node_modules/"
-    mkdir -p "$INSTALL_DIR/node_modules/.bin"
-    ln -sf ../electron/cli.js "$INSTALL_DIR/node_modules/.bin/electron"
-  elif [ ! -x "$INSTALL_DIR/node_modules/electron/dist/electron" ]; then
-    if command -v npm >/dev/null 2>&1; then
-      echo "==> Downloading standalone Electron runtime for Arena AI..."
-      (
-        cd "$INSTALL_DIR"
-        npm install --no-save --no-audit --no-fund electron@^33.3.1
-      ) || {
-        echo "Warning: Electron download failed; falling back to lightweight chromeless app mode." >&2
-      }
-    else
-      echo "==> npm not found; configuring lightweight chromeless app mode."
-    fi
-  fi
+if [ "$IS_ROOT" -eq 1 ]; then
+  INSTALL_DIR="/opt/arena-ai"
+  BIN_DIR="/usr/local/bin"
+  APPS_DIR="/usr/share/applications"
+  ICONS_BASE="/usr/share/icons/hicolor"
+  PIXMAPS_DIR="/usr/share/pixmaps"
 else
-  echo "==> Lightweight mode selected (chromeless app engine)."
+  INSTALL_DIR="${XDG_DATA_HOME:-$HOME/.local/share}/arena-ai"
+  BIN_DIR="$HOME/.local/bin"
+  APPS_DIR="${XDG_DATA_HOME:-$HOME/.local/share}/applications"
+  ICONS_BASE="${XDG_DATA_HOME:-$HOME/.local/share}/icons/hicolor"
+  PIXMAPS_DIR="${XDG_DATA_HOME:-$HOME/.local/share}/pixmaps"
 fi
 
-# 3. Create CLI symlink in ~/.local/bin/arena-ai
-ln -sf "$INSTALL_DIR/bin/arena-ai" "$BIN_DIR/arena-ai"
+echo "==> Installing Arena AI Personal Browser to $INSTALL_DIR..."
 
-# 4. Install multi-resolution freedesktop hicolor icons
+mkdir -p "$INSTALL_DIR" "$BIN_DIR" "$APPS_DIR" "$PIXMAPS_DIR"
+if [ "$REPO_DIR" != "$INSTALL_DIR" ]; then
+  rm -rf "$INSTALL_DIR/src" "$INSTALL_DIR/assets" "$INSTALL_DIR/bin" "$INSTALL_DIR/desktop"
+  cp -r "$REPO_DIR/src" "$REPO_DIR/assets" "$REPO_DIR/bin" "$REPO_DIR/desktop" "$INSTALL_DIR/"
+  cp "$REPO_DIR/install.sh" "$INSTALL_DIR/install.sh"
+  [ -f "$REPO_DIR/uninstall.sh" ] && cp "$REPO_DIR/uninstall.sh" "$INSTALL_DIR/uninstall.sh"
+fi
+chmod 755 "$INSTALL_DIR/bin/arena-ai" "$INSTALL_DIR/install.sh"
+
+# Create command launcher symlink(s)
+EXEC_BIN="$BIN_DIR/arena-ai"
+ln -sf "$INSTALL_DIR/bin/arena-ai" "$EXEC_BIN"
+if [ "$IS_ROOT" -eq 1 ]; then
+  ln -sf "$INSTALL_DIR/bin/arena-ai" "/usr/bin/arena-ai"
+fi
+
+# Install native WebKit2GTK personal browser engine if missing
+if [ "$SKIP_DEPS" -eq 0 ]; then
+  if ! "$INSTALL_DIR/bin/arena-ai" --check-engine >/dev/null 2>&1; then
+    echo "==> Installing native WebKit2GTK browser engine..."
+    export DEBIAN_FRONTEND=noninteractive
+    if command -v apt-get >/dev/null 2>&1; then
+      PRIV=()
+      [ "$IS_ROOT" -eq 0 ] && command -v sudo >/dev/null 2>&1 && PRIV=(sudo)
+      "${PRIV[@]}" apt-get update -y
+      if apt-cache show gir1.2-webkit2-4.1 >/dev/null 2>&1; then
+        "${PRIV[@]}" apt-get install -y --no-install-recommends \
+          python3 python3-gi python3-gi-cairo gir1.2-gtk-3.0 gir1.2-webkit2-4.1 \
+          ca-certificates libglib2.0-bin shared-mime-info xdg-utils
+      elif apt-cache show gir1.2-webkit2-4.0 >/dev/null 2>&1; then
+        "${PRIV[@]}" apt-get install -y --no-install-recommends \
+          python3 python3-gi python3-gi-cairo gir1.2-gtk-3.0 gir1.2-webkit2-4.0 \
+          ca-certificates libglib2.0-bin shared-mime-info xdg-utils
+      else
+        "${PRIV[@]}" apt-get install -y --no-install-recommends \
+          python3 python3-pyqt5 python3-pyqt5.qtwebengine ca-certificates
+      fi
+    elif command -v dnf >/dev/null 2>&1; then
+      PRIV=()
+      [ "$IS_ROOT" -eq 0 ] && command -v sudo >/dev/null 2>&1 && PRIV=(sudo)
+      "${PRIV[@]}" dnf install -y python3 python3-gobject gtk3 webkit2gtk4.1 ca-certificates || \
+        "${PRIV[@]}" dnf install -y python3 python3-gobject gtk3 webkit2gtk3 ca-certificates
+    elif command -v pacman >/dev/null 2>&1; then
+      PRIV=()
+      [ "$IS_ROOT" -eq 0 ] && command -v sudo >/dev/null 2>&1 && PRIV=(sudo)
+      "${PRIV[@]}" pacman -Sy --noconfirm python python-gobject gtk3 webkit2gtk-4.1 ca-certificates || \
+        "${PRIV[@]}" pacman -Sy --noconfirm python python-gobject gtk3 webkit2gtk ca-certificates
+    elif command -v apk >/dev/null 2>&1; then
+      PRIV=()
+      [ "$IS_ROOT" -eq 0 ] && command -v sudo >/dev/null 2>&1 && PRIV=(sudo)
+      "${PRIV[@]}" apk add --no-cache python3 py3-gobject3 gtk+3.0 webkit2gtk-4.1 ca-certificates || \
+        "${PRIV[@]}" apk add --no-cache python3 py3-gobject3 gtk+3.0 webkit2gtk ca-certificates
+    fi
+  fi
+fi
+
+# Install multi-resolution hicolor icons
 for size in 16 24 32 48 64 128 256 512; do
   TARGET_ICON_DIR="$ICONS_BASE/${size}x${size}/apps"
   mkdir -p "$TARGET_ICON_DIR"
@@ -85,60 +119,66 @@ mkdir -p "$ICONS_BASE/scalable/apps"
 cp "$INSTALL_DIR/assets/icons/arena-ai.svg" "$ICONS_BASE/scalable/apps/${APP_ID}.svg"
 cp "$INSTALL_DIR/assets/icons/256x256.png" "$PIXMAPS_DIR/${APP_ID}.png"
 
-# Ensure hicolor index.theme exists so gtk-update-icon-cache succeeds
 if [ ! -f "$ICONS_BASE/index.theme" ] && [ -f /usr/share/icons/hicolor/index.theme ]; then
   cp /usr/share/icons/hicolor/index.theme "$ICONS_BASE/index.theme"
 fi
 
-# 5. Generate Application Menu .desktop launcher
-EXEC_BIN="$BIN_DIR/arena-ai"
+# Create Application Menu entry
 ICON_PNG="$INSTALL_DIR/assets/icons/512x512.png"
 APP_DESKTOP_FILE="$APPS_DIR/${APP_ID}.desktop"
 
 sed \
   -e "s|@EXEC_PATH@|$EXEC_BIN|g" \
-  -e "s|@ICON_VALUE@|$APP_ID|g" \
+  -e "s|@ICON_VALUE@|$ICON_PNG|g" \
   "$INSTALL_DIR/desktop/arena-ai.desktop.in" > "$APP_DESKTOP_FILE"
 chmod 755 "$APP_DESKTOP_FILE"
 
-# 6. Place Desktop Front Page Icon (~/Desktop/arena-ai.desktop)
-if [ "$CREATE_DESKTOP_ICON" -eq 1 ]; then
-  if command -v xdg-user-dir >/dev/null 2>&1; then
-    DESKTOP_DIR="$(xdg-user-dir DESKTOP 2>/dev/null || echo "$HOME/Desktop")"
-  else
-    DESKTOP_DIR="$HOME/Desktop"
+place_desktop_shortcut() {
+  local target_home="$1"
+  local target_owner="${2:-}"
+  local desktop_dir="$target_home/Desktop"
+
+  if [ "$target_home" = "$HOME" ] && command -v xdg-user-dir >/dev/null 2>&1; then
+    desktop_dir="$(xdg-user-dir DESKTOP 2>/dev/null || echo "$target_home/Desktop")"
+    [ "$desktop_dir" = "$target_home" ] && desktop_dir="$target_home/Desktop"
   fi
 
-  # Fallback if xdg-user-dir points to $HOME itself when Desktop isn't configured
-  if [ "$DESKTOP_DIR" = "$HOME" ]; then
-    DESKTOP_DIR="$HOME/Desktop"
-  fi
+  mkdir -p "$desktop_dir"
+  local front_file="$desktop_dir/${APP_ID}.desktop"
 
-  mkdir -p "$DESKTOP_DIR"
-  FRONT_DESKTOP_FILE="$DESKTOP_DIR/${APP_ID}.desktop"
-
-  # Use absolute PNG path on the Desktop shortcut so GNOME/KDE/XFCE/Cinnamon
-  # render the crisp icon immediately without waiting for icon cache reload
   sed \
     -e "s|@EXEC_PATH@|$EXEC_BIN|g" \
     -e "s|@ICON_VALUE@|$ICON_PNG|g" \
-    "$INSTALL_DIR/desktop/arena-ai.desktop.in" > "$FRONT_DESKTOP_FILE"
-  chmod 755 "$FRONT_DESKTOP_FILE"
+    "$INSTALL_DIR/desktop/arena-ai.desktop.in" > "$front_file"
+  chmod 755 "$front_file"
 
-  # Mark desktop launcher as trusted on GNOME / Ubuntu / XFCE so double-click works immediately
+  if [ -n "$target_owner" ] && [ "$IS_ROOT" -eq 1 ]; then
+    chown "$target_owner:$target_owner" "$desktop_dir" "$front_file" 2>/dev/null || true
+  fi
+
   if command -v gio >/dev/null 2>&1; then
-    gio set "$FRONT_DESKTOP_FILE" metadata::trusted true >/dev/null 2>&1 || true
-    gio set "$FRONT_DESKTOP_FILE" metadata::trusted yes >/dev/null 2>&1 || true
+    gio set "$front_file" metadata::trusted true >/dev/null 2>&1 || true
+    gio set "$front_file" metadata::trusted yes >/dev/null 2>&1 || true
     if command -v sha256sum >/dev/null 2>&1; then
-      CHECKSUM="$(sha256sum "$FRONT_DESKTOP_FILE" | awk '{print $1}')"
-      gio set -t string "$FRONT_DESKTOP_FILE" metadata::xfce-exe-checksum "$CHECKSUM" >/dev/null 2>&1 || true
+      local checksum
+      checksum="$(sha256sum "$front_file" | awk '{print $1}')"
+      gio set -t string "$front_file" metadata::xfce-exe-checksum "$checksum" >/dev/null 2>&1 || true
     fi
   fi
 
-  echo "==> Desktop front page icon created at: $FRONT_DESKTOP_FILE"
+  echo "==> Desktop front-page icon created at: $front_file"
+}
+
+if [ "$CREATE_DESKTOP_ICON" -eq 1 ]; then
+  place_desktop_shortcut "$HOME" ""
+  if [ "$IS_ROOT" -eq 1 ] && [ -n "${SUDO_USER:-}" ] && [ "${SUDO_USER}" != "root" ]; then
+    SUDO_HOME="$(getent passwd "$SUDO_USER" | cut -d: -f6 || true)"
+    if [ -n "$SUDO_HOME" ] && [ -d "$SUDO_HOME" ]; then
+      place_desktop_shortcut "$SUDO_HOME" "$SUDO_USER"
+    fi
+  fi
 fi
 
-# 7. Refresh Linux desktop & icon databases and register arena:// protocol
 if command -v gtk-update-icon-cache >/dev/null 2>&1; then
   gtk-update-icon-cache -f -t "$ICONS_BASE" >/dev/null 2>&1 || true
 fi
@@ -149,7 +189,6 @@ if command -v xdg-mime >/dev/null 2>&1; then
   xdg-mime default "${APP_ID}.desktop" x-scheme-handler/arena >/dev/null 2>&1 || true
 fi
 
-echo "==> Arena AI installed successfully!"
-echo "    • Launch from your Desktop front page icon: Arena AI"
-echo "    • Launch from your App Menu / Super key:    Arena AI"
-echo "    • Launch from terminal:                     $EXEC_BIN"
+echo "==> Arena AI Personal Browser installed successfully!"
+echo "    • Run from anywhere:            arena-ai"
+echo "    • Desktop front-page shortcut:  ~/Desktop/arena-ai.desktop"
