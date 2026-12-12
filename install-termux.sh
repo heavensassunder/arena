@@ -22,17 +22,35 @@ ensure_curl() {
     curl --version >/dev/null || fail 'curl still cannot start. Run apt update && apt full-upgrade, then retry.'
 }
 
-install_tools() {
-    local tool sdk prop=/system/bin/getprop
+check_android() {
+    local prop=/system/bin/getprop release key raw sdk
     if [[ ! -x "$prop" ]]; then prop=getprop; fi
     if ! command -v pkg >/dev/null || ! command -v "$prop" >/dev/null; then
-        fail 'Run this script in Termux on Android 11 or newer.'
-    fi
-    sdk=$("$prop" ro.build.version.sdk)
-    if [[ ! "$sdk" =~ ^[0-9]+$ ]] || (( sdk < 30 )); then
-        fail 'Android 11 (API 30) or newer is required.'
+        fail 'Run this script in Termux on Android.'
     fi
 
+    release=$("$prop" ro.build.version.release 2>/dev/null) || release=
+    printf 'Android release: %q\n' "${release:-unavailable}"
+    # Prefer the SDK reported by Android itself. Only consult the system
+    # partition if the primary property is unreadable, never to override it.
+    for key in ro.build.version.sdk ro.system.build.version.sdk; do
+        raw=$("$prop" "$key" 2>/dev/null) || raw=
+        printf '%s: %q\n' "$key" "${raw:-unavailable}"
+        if [[ "$raw" =~ ^[[:space:]]*([0-9]{1,5})[[:space:]]*$ ]]; then
+            sdk=$((10#${BASH_REMATCH[1]}))
+            if (( sdk == 0 )); then continue; fi
+            if (( sdk < 30 )); then
+                fail "This phone reports API $sdk. Keyloom needs API 30 (Android 11) or newer. Try your other phone."
+            fi
+            echo "Keyloom: API $sdk meets the Android version requirement."
+            return 0
+        fi
+    done
+    fail 'Could not read the Android API level. This is not a confirmed version mismatch. Please share the version lines above.'
+}
+
+install_tools() {
+    local tool
     ensure_curl
     for tool in git java javac keytool aapt2 zipalign d8 apksigner zip termux-open; do
         if ! command -v "$tool" >/dev/null; then
@@ -62,6 +80,11 @@ get_source() {
 }
 
 main() {
+    if (( $# > 1 )) || [[ $# == 1 && $1 != --check ]]; then
+        fail 'Usage: bash install-termux.sh [--check]'
+    fi
+    check_android
+    if [[ ${1:-} == --check ]]; then return 0; fi
     cd "$HOME"
     install_tools
     get_source
@@ -74,4 +97,4 @@ main() {
     termux-open --view --content-type application/vnd.android.package-archive "$checkout/build/Keyloom.apk"
 }
 
-main
+main "$@"

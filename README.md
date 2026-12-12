@@ -21,7 +21,7 @@ curl -fsSL -H 'Accept: application/vnd.github.raw+json' \
 bash "$HOME/install-termux.sh"
 ```
 
-The script installs missing build tools, clones `arena/bb3569fc-arena` into `~/keyloom-git`, runs the offline tests, builds and verifies `~/keyloom-git/build/Keyloom.apk`, then opens Android’s installer. Confirm **Install** on the phone. If prompted, allow Termux to install apps.
+The script checks the phone's Android API level, installs missing build tools, clones `arena/bb3569fc-arena` into `~/keyloom-git`, runs the offline tests, builds and verifies `~/keyloom-git/build/Keyloom.apk`, then opens Android’s installer. Confirm **Install** on the phone. If prompted, allow Termux to install apps. To check only the Android version detection without installing anything, run `bash ~/install-termux.sh --check`.
 
 For updates, run `bash ~/install-termux.sh` again. It only fast-forwards a clean checkout of the expected branch and reuses your local signing key. If you installed a separately signed APK before, see the signing note below.
 
@@ -81,6 +81,7 @@ Keys are stored locally using AES-GCM with an Android Keystore key, not embedded
 ## Troubleshooting and tests
 
 - **`CANNOT LINK EXECUTABLE "curl"` or `SSL_set_quic_tls_early_data_enabled`:** run the first APT command above. If `curl --version` still fails, run `apt update && apt full-upgrade`, review the proposed package changes, then test `curl --version` again. `--fix-missing` is not a standalone command and does not fix a mismatched library. For slow downloads, use `termux-change-repo` to choose another Main mirror once curl works.
+- **Installer reports an Android version/API check failure:** run `bash ~/install-termux.sh --check`. The installer prints the Android release and SDK values it can read. API 30 is Android 11. If it says it cannot read the API level, share those diagnostic lines; do not reinstall Termux based on that message alone.
 - **Keyboard unavailable:** Android version alone is not enough. The manufacturer must enable the classic Bluetooth **HID Device** profile. Keyloom checks registration on **Connect PC**. Close other keyboard apps and retry. Generation and editing still work without HID.
 - **Paired but not typing:** remove the old pairing on both devices and pair again from the PC while Keyloom’s connection panel is open. Confirm the PC accepts Bluetooth keyboards. Check the selected layout and slow the slider if the PC misses characters.
 - **Tests:** `bash test.sh` runs plain Java tests for character mapping, normalization, countdown, pacing, cancellation, pause/resume and failed reports. To also run the offline Gemini response fixtures, supply a JVM implementation of `org.json`: `JSON_JAR=/path/to/json.jar bash test.sh`. The SDK’s stub `android.jar` is not a runtime implementation.
