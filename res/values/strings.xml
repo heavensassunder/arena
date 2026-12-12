@@ -1,7 +1,30 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="app_name">Keyloom</string>
-    <string name="connect_pc">Connect PC</string>
+    <string name="keyboard_setup">Keyboard setup</string>
+    <string name="ime_settings_unavailable">Could not open Android keyboard settings. Open Settings and enable Keyloom under Languages and input.</string>
+    <string name="prepare_title">Prepare draft for typing?</string>
+    <string name="prepare_draft">Prepare draft</string>
+    <string name="prepare_body">%1$d characters · about %2$s\n\nFirst connect your Bluetooth Keyboard &amp; Mouse app to the PC. Open that app’s text-entry field, switch the phone’s keyboard to Keyloom, and tap Start. Make sure VS Code has a blank file focused on the PC.\n\nKeyloom can only enter text into the focused phone field. It cannot see which PC window is focused. Do not target a terminal or password field.</string>
+    <string name="draft_staged">Draft prepared. Open the Bluetooth keyboard app, focus its text field, switch to Keyloom, and tap Start.</string>
+    <string name="ime_name">Keyloom</string>
+    <string name="ime_no_draft">No prepared draft. Review code in Keyloom and tap Prepare first.</string>
+    <string name="ime_no_text_field">Focus the Bluetooth keyboard app’s text-entry field first.</string>
+    <string name="ime_password_blocked">Typing is disabled in password fields.</string>
+    <string name="ime_invalid_draft">Draft is invalid. Return to Keyloom and review it again.</string>
+    <string name="ime_ready">Ready · %1$d characters · %2$d chars/s</string>
+    <string name="ime_countdown">Starting in %1$d… Ensure the PC editor is focused.</string>
+    <string name="ime_typing">Typing into the focused app…</string>
+    <string name="ime_progress">%1$d / %2$d characters · %3$d chars/s</string>
+    <string name="ime_paused">Paused · check the PC cursor before resuming.</string>
+    <string name="ime_stopped">Stopped after %1$d characters. Check both fields before restarting.</string>
+    <string name="ime_complete">Entered %1$d characters. Check the PC result.</string>
+    <string name="ime_failed">Input stopped after %1$d characters. Check the focused app and PC.</string>
+    <string name="keyboard_picker">Switch</string>
+    <string name="start_typing">Start in 3s</string>
+    <string name="pause">Pause</string>
+    <string name="resume">Resume</string>
+    <string name="stop">Stop</string>
     <string name="prompt">Prompt</string>
     <string name="prompt_hint">Describe the code you need, e.g. a Python function that checks for prime numbers.</string>
     <string name="prompt_required">Describe what you want to generate first.</string>
@@ -9,12 +32,11 @@
     <string name="generate">Generate</string>
     <string name="generating">Writing…</string>
     <string name="cancel">Cancel</string>
-    <string name="done">Done</string>
     <string name="draft">Code draft</string>
     <string name="draft_empty">Your editable code will appear here</string>
     <string name="try_sample">Try a sample</string>
     <string name="sample_code" formatted="false">"# Keyloom keyboard test\ndef greet(name):\n    return f\"Hello, {name}!\""</string>
-    <string name="sample_loaded">Offline sample loaded. Check the text, then connect your PC.</string>
+    <string name="sample_loaded">Offline sample loaded. Review it, then prepare it for your Bluetooth keyboard app.</string>
     <string name="draft_description">Editable code. Review every line before typing.</string>
     <string name="draft_count">%1$d chars</string>
     <string name="draft_ai_count">Gemini · %1$d chars</string>
@@ -27,30 +49,11 @@
     <string name="invalid_response">Gemini returned an unreadable response. Your draft has not changed.</string>
     <string name="speed">Speed</string>
     <string name="rate">%1$d chars/s</string>
-    <string name="type_pc">Type on PC</string>
-    <string name="type_time">Type on PC  ·  %1$s</string>
+    <string name="type_pc">Prepare for keyboard app</string>
+    <string name="type_time">Prepare draft  ·  %1$s</string>
     <string name="review_changes">Tabs became spaces and trailing line breaks were removed where needed. Review the updated draft.</string>
     <string name="unsupported">Line %1$d has %2$s. Use printable US English characters and line breaks only.</string>
     <string name="too_long">Keep the draft to %1$d characters or fewer.</string>
-    <string name="caps_lock">Turn off Caps Lock on your PC before typing.</string>
-    <string name="confirm_title">Type on %1$s?</string>
-    <string name="confirm_body">%1$d characters · about %2$s\n\nClick in a blank VS Code file. Use the English (US) layout, with Caps Lock, auto-indent and auto-closing pairs off.\n\nKeyloom cannot see the PC screen. Keystrokes go to whichever window has focus. Do not focus a terminal.</string>
-    <string name="start_typing">Start in 3s</string>
-    <string name="countdown">Starting in %1$d…</string>
-    <string name="typing">Typing on PC</string>
-    <string name="typing_hint">Keep the editor focused and Keyloom open.</string>
-    <string name="paused_hint">Check the cursor on your PC before resuming.</string>
-    <string name="progress_text">%1$d of %2$d sent   ·   %3$s left</string>
-    <string name="paused">Paused</string>
-    <string name="pause">Pause</string>
-    <string name="resume">Resume</string>
-    <string name="stop">Stop</string>
-    <string name="stopped">Typing stopped. Check the cursor before starting over.</string>
-    <string name="sent">Sent %1$d characters. Check the result on your PC.</string>
-    <string name="failed">Typing stopped. Check the Bluetooth connection and the last line on your PC.</string>
-    <string name="lost_focus">Typing stopped because Keyloom left the foreground.</string>
-    <string name="target_changed">Connection changed. Nothing else will be typed.</string>
-
     <string name="add_key">Add key</string>
     <string name="active_key">Key %1$d</string>
     <string name="gemini_settings">Gemini settings</string>
@@ -70,28 +73,4 @@
     <string name="key_note">Choose keys manually. Generation stops if the project reaches its quota.</string>
     <string name="save">Save</string>
 
-    <string name="bluetooth_keyboard">Bluetooth keyboard</string>
-    <string name="no_bluetooth">Bluetooth is not available on this device. You can still generate and edit code.</string>
-    <string name="bluetooth_denied">Allow Nearby devices so this phone can pair with your computer and act as a Bluetooth keyboard.</string>
-    <string name="nearby">Allow nearby devices</string>
-    <string name="open_settings">Open app settings</string>
-    <string name="bluetooth_off">Turn on Bluetooth to connect to a computer.</string>
-    <string name="enable_bluetooth">Turn on Bluetooth</string>
-    <string name="bluetooth_settings_error">Could not open Bluetooth settings. Check your phone’s permissions.</string>
-    <string name="checking_hid">Checking Bluetooth keyboard support…</string>
-    <string name="hid_unavailable">This phone did not provide the Bluetooth HID Device profile. Check Bluetooth and try again. Some Android phones do not support it.</string>
-    <string name="registration_failed">Could not register as a keyboard. Close other Bluetooth keyboard apps, keep Keyloom open and retry.</string>
-    <string name="service_lost">The Bluetooth service stopped. Turn on Bluetooth and try again.</string>
-    <string name="refresh">Refresh</string>
-    <string name="this_phone">this phone</string>
-    <string name="pair_from_pc">Make your phone visible, then choose Add Bluetooth device on your computer. Select %1$s and confirm the pairing code on both devices. Keep Keyloom open.</string>
-    <string name="visible">Make visible for 2 minutes</string>
-    <string name="paired_hosts">Already paired? Select your PC</string>
-    <string name="connecting">Connecting to your computer…</string>
-    <string name="connected">Connected to %1$s. Tap Done to review the draft. No keys are sent until you confirm.</string>
-    <string name="connected_caps">Connected to %1$s. Turn off Caps Lock on the PC before typing.</string>
-    <string name="connect_failed">Could not connect. Ensure your computer accepts Bluetooth keyboards and try again.</string>
-    <string name="try_again">Try again</string>
-    <string name="disconnect">Disconnect</string>
-    <string name="disconnected">Computer disconnected.</string>
 </resources>

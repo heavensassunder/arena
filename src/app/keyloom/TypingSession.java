@@ -2,17 +2,16 @@ package app.keyloom;
 
 import java.util.function.Consumer;
 
-/** One reviewed draft, one fixed destination, one worker. No queue of unsent input. */
+/** Types reviewed text into the currently focused Android text field, one character at a time. */
 final class TypingSession implements Runnable {
-    interface Output { boolean send(byte[] report); }
+    interface Output { boolean send(char character); }
     interface Delay { void sleep(int millis) throws InterruptedException; }
     enum Phase { COUNTDOWN, TYPING, PAUSED, STOPPED, COMPLETE, FAILED }
 
     static final int MAX_SPEED = 16;
-    private static final int HOLD_MS = 20;
-    final String text;
+    private final String text;
     final int speed;
-    final Output output;
+    private final Output output;
     private final Consumer<TypingSession> observer;
     private final Delay delay;
     private volatile Phase phase = Phase.COUNTDOWN;
@@ -25,7 +24,7 @@ final class TypingSession implements Runnable {
 
     TypingSession(String text, int speed, Output output, Consumer<TypingSession> observer, Delay delay) {
         if (speed < 1 || speed > MAX_SPEED || text.length() > CodeDraft.LIMIT
-                || text.trim().isEmpty() || UsKeyboard.unsupportedIndex(text) >= 0
+                || text.trim().isEmpty() || CodeDraft.unsupportedIndex(text) >= 0
                 || !text.equals(CodeDraft.forTyping(text))) {
             throw new IllegalArgumentException("Review the draft and typing speed first");
         }
@@ -39,11 +38,11 @@ final class TypingSession implements Runnable {
     Phase phase() { return phase; }
     int seconds() { return seconds; }
     int sent() { return sent; }
+    String text() { return text; }
 
     synchronized void togglePause() {
-        if (phase == Phase.TYPING) {
-            phase = Phase.PAUSED;
-        } else if (phase == Phase.PAUSED) {
+        if (phase == Phase.TYPING) phase = Phase.PAUSED;
+        else if (phase == Phase.PAUSED) {
             phase = Phase.TYPING;
             notifyAll();
         }
@@ -76,7 +75,7 @@ final class TypingSession implements Runnable {
             }
             observer.accept(this);
             while (canType()) {
-                if (!tap(text.charAt(sent))) {
+                if (!output.send(text.charAt(sent))) {
                     finish(Phase.FAILED);
                     return;
                 }
@@ -86,29 +85,15 @@ final class TypingSession implements Runnable {
                     return;
                 }
                 observer.accept(this);
-                delay.sleep(1000 / speed - HOLD_MS);
+                delay.sleep(Math.max(1, 1000 / speed));
             }
         } catch (InterruptedException interrupted) {
             Thread.currentThread().interrupt();
             stop();
-        } catch (RuntimeException transportError) {
+        } catch (RuntimeException inputError) {
             finish(Phase.FAILED);
         } finally {
             observer.accept(this);
         }
-    }
-
-    private boolean tap(char c) throws InterruptedException {
-        boolean down;
-        boolean up;
-        try {
-            down = output.send(UsKeyboard.press(c));
-            if (down) delay.sleep(HOLD_MS);
-        } finally {
-            // Finish the key-up even if the user stops or leaves during a press.
-            up = output.send(UsKeyboard.release());
-            if (!up) output.send(UsKeyboard.release());
-        }
-        return down && up;
     }
 }

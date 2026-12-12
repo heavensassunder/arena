@@ -2,14 +2,13 @@ package app.keyloom;
 
 import android.app.Activity;
 import android.app.AlertDialog;
-import android.graphics.Insets;
 import android.graphics.Typeface;
 import android.os.Bundle;
 import android.text.Editable;
 import android.text.TextWatcher;
 import android.view.View;
-import android.view.WindowInsets;
 import android.view.inputmethod.InputMethodManager;
+import android.provider.Settings;
 import android.widget.Button;
 import android.widget.EditText;
 import android.widget.ScrollView;
@@ -24,8 +23,6 @@ import java.util.Locale;
 
 public final class MainActivity extends Activity {
     private KeyVault vault;
-    private PcConnection pc;
-    private TypingPanel typing;
     private GeminiClient generation;
     private boolean geminiDraft;
     private View root;
@@ -39,10 +36,8 @@ public final class MainActivity extends Activity {
     private SeekBar speed;
     private Button type;
 
-    @SuppressWarnings("deprecation") // Use the same explicit inset handling on API 30-34 as on 35+.
     @Override protected void onCreate(Bundle state) {
         super.onCreate(state);
-        getWindow().setDecorFitsSystemWindows(false);
         setContentView(R.layout.activity_main);
         root = findViewById(R.id.root);
         connect = findViewById(R.id.connect);
@@ -56,21 +51,10 @@ public final class MainActivity extends Activity {
         speed = findViewById(R.id.speed);
         type = findViewById(R.id.type);
         vault = new KeyVault(this);
-        pc = new PcConnection(this, this::connectionChanged);
-        typing = new TypingPanel(this, this::message);
         geminiDraft = state != null && state.getBoolean("geminiDraft");
-        root.setOnApplyWindowInsetsListener((v, insets) -> {
-            Insets edges = insets.getInsets(WindowInsets.Type.systemBars() | WindowInsets.Type.ime()
-                    | WindowInsets.Type.displayCutout());
-            v.setPadding(edges.left, edges.top, edges.right, edges.bottom);
-            findViewById(R.id.controls).setVisibility(insets.isVisible(WindowInsets.Type.ime())
-                    ? View.GONE : View.VISIBLE);
-            return WindowInsets.CONSUMED;
-        });
-        connect.setOnClickListener(v -> {
-            hideKeyboard();
-            pc.show();
-        });
+        connect.setText(R.string.keyboard_setup);
+        connect.setCompoundDrawablesRelativeWithIntrinsicBounds(R.drawable.ic_key, 0, 0, 0);
+        connect.setOnClickListener(v -> openInputSettings());
         keys.setOnClickListener(v -> openKeys());
         generate.setOnClickListener(v -> generateOrCancel());
         findViewById(R.id.sample).setOnClickListener(v -> {
@@ -89,6 +73,8 @@ public final class MainActivity extends Activity {
         draft.addTextChangedListener(new TextWatcher() {
             @Override public void onTextChanged(CharSequence text, int start, int before, int added) {
                 if (text.length() == 0) geminiDraft = false;
+                android.content.SharedPreferences staged = getSharedPreferences("keyboard", MODE_PRIVATE);
+                if (staged.contains("draft")) staged.edit().remove("draft").apply();
                 feedback.setVisibility(View.GONE);
                 updateEditor();
             }
@@ -114,12 +100,13 @@ public final class MainActivity extends Activity {
         getSystemService(InputMethodManager.class).hideSoftInputFromWindow(root.getWindowToken(), 0);
     }
 
-    private void connectionChanged() {
-        HidKeyboard.Target target = pc.target();
-        typing.checkTarget(target);
-        connect.setText(target == null ? getString(R.string.connect_pc) : target.name);
-        connect.setCompoundDrawablesRelativeWithIntrinsicBounds(
-                target == null ? R.drawable.ic_bluetooth : R.drawable.ic_pc, 0, 0, 0);
+    private void openInputSettings() {
+        hideKeyboard();
+        try {
+            startActivity(new android.content.Intent(Settings.ACTION_INPUT_METHOD_SETTINGS));
+        } catch (RuntimeException unavailable) {
+            message(getString(R.string.ime_settings_unavailable), true);
+        }
     }
 
     private void openKeys() {
@@ -237,7 +224,7 @@ public final class MainActivity extends Activity {
         int rate = speed.getProgress();
         ((TextView) findViewById(R.id.rate)).setText(getString(R.string.rate, rate));
         type.setText(draft.length() == 0 ? getString(R.string.type_pc)
-                : getString(R.string.type_time, TypingPanel.duration(draft.length(), rate)));
+                : getString(R.string.type_time, duration(draft.length(), rate)));
     }
 
     private void review() {
@@ -253,32 +240,24 @@ public final class MainActivity extends Activity {
             message(getString(R.string.review_changes), false);
             return;
         }
-        int unsupported = UsKeyboard.unsupportedIndex(text);
+        int unsupported = CodeDraft.unsupportedIndex(text);
         if (unsupported >= 0) {
             String key = String.format(Locale.ROOT, "U+%04X", text.codePointAt(unsupported));
             int line = CodeDraft.lines(text.substring(0, unsupported + 1));
             message(getString(R.string.unsupported, line, key), true);
             return;
         }
-        HidKeyboard.Target target = pc.target();
-        if (target == null) {
-            pc.show();
-            return;
-        }
-        if (target.capsLock()) {
-            message(getString(R.string.caps_lock), true);
-            return;
-        }
         int rate = speed.getProgress();
         new AlertDialog.Builder(this)
-                .setTitle(getString(R.string.confirm_title, target.name))
-                .setMessage(getString(R.string.confirm_body, text.length(), TypingPanel.duration(text.length(), rate)))
+                .setTitle(R.string.prepare_title)
+                .setMessage(getString(R.string.prepare_body, text.length(), duration(text.length(), rate)))
                 .setNegativeButton(R.string.cancel, null)
-                .setPositiveButton(R.string.start_typing, (dialog, which) -> {
-                    if (target != pc.target()) message(getString(R.string.target_changed), true);
-                    else if (target.capsLock()) message(getString(R.string.caps_lock), true);
-                    else typing.start(text, rate, target);
-                }).show();
+                .setNeutralButton(R.string.keyboard_setup, (dialog, which) -> {
+                    stage(text, rate);
+                    openInputSettings();
+                })
+                .setPositiveButton(R.string.prepare_draft, (dialog, which) -> stage(text, rate))
+                .show();
     }
 
     private void message(String text, boolean warning) {
@@ -292,36 +271,20 @@ public final class MainActivity extends Activity {
         super.onSaveInstanceState(out);
     }
 
-    @Override public void onRequestPermissionsResult(int code, String[] names, int[] results) {
-        super.onRequestPermissionsResult(code, names, results);
-        if (code == PcConnection.NEARBY_REQUEST) pc.refresh();
+    private void stage(String text, int rate) {
+        getSharedPreferences("keyboard", MODE_PRIVATE).edit()
+                .putString("draft", text).putInt("speed", rate).apply();
+        message(getString(R.string.draft_staged), false);
+    }
+
+    private static String duration(int characters, int rate) {
+        int seconds = (characters + rate - 1) / rate;
+        return String.format(Locale.ROOT, "%d:%02d", seconds / 60, seconds % 60);
     }
 
     @Override protected void onResume() {
         super.onResume();
         showActiveKey();
-        pc.refresh();
-    }
-
-    @Override public void onWindowFocusChanged(boolean focused) {
-        super.onWindowFocusChanged(focused);
-        if (!focused && typing != null) typing.cancel(R.string.lost_focus);
-    }
-
-    @SuppressWarnings("deprecation") // Framework back handling without AndroidX on Android 11+.
-    @Override public void onBackPressed() {
-        if (typing.active()) typing.cancel(R.string.stopped);
-        else super.onBackPressed();
-    }
-
-    @Override protected void onPause() {
-        typing.cancel(R.string.lost_focus);
-        super.onPause();
-    }
-
-    @Override protected void onStop() {
-        pc.close();
-        super.onStop();
     }
 
     @Override protected void onDestroy() {

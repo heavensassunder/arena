@@ -44,7 +44,7 @@ aapt2 link -I "$ANDROID_JAR" --manifest AndroidManifest.xml --java "$work/gen" \
 javac -encoding UTF-8 --release 8 -Xlint:-options -classpath "$ANDROID_JAR" \
     -d "$work/classes" src/app/keyloom/*.java "$work/gen/app/keyloom/R.java"
 (cd "$work/classes" && zip -q -r ../classes.jar .)
-d8 --min-api 30 --lib "$ANDROID_JAR" --output "$work/dex" "$work/classes.jar"
+d8 --min-api 27 --lib "$ANDROID_JAR" --output "$work/dex" "$work/classes.jar"
 zip -q -j "$work/unsigned.apk" "$work/dex/classes.dex"
 zipalign -f 4 "$work/unsigned.apk" "$work/aligned.apk"
 
@@ -65,6 +65,6 @@ if [[ ! -s "$store" || ! -s "$pass" ]]; then
 fi
 apksigner sign --ks "$store" --ks-pass "file:$pass" --ks-key-alias keyloom \
     --out "$apk" "$work/aligned.apk"
-apksigner verify --min-sdk-version 30 "$apk"
+apksigner verify --min-sdk-version 27 "$apk"
 zipalign -c 4 "$apk"
 echo "Signed and verified: $apk"

@@ -1,6 +1,6 @@
 package app.keyloom;
 
-/** Keep the review pane and the text that goes over the wire identical. */
+/** Keep the reviewed text and the text sent into the focused keyboard-app field identical. */
 final class CodeDraft {
     static final int LIMIT = 16000;
 
@@ -11,7 +11,6 @@ final class CodeDraft {
         String block = text.trim();
         int first = block.indexOf('\n');
         int last = block.lastIndexOf('\n');
-        // Strip only an enclosing Markdown fence, never backticks inside the code.
         if (first > 0 && last > first && block.startsWith("```")
                 && block.substring(last + 1).equals("```")) {
             text = block.substring(first + 1, last);
@@ -21,18 +20,23 @@ final class CodeDraft {
 
     static String forTyping(String text) {
         text = text.replace("\r\n", "\n").replace('\r', '\n').replace("\t", "    ");
-        // No final Enter. A tab, in particular, is not safe to send as a navigation key.
         int end = text.length();
         while (end > 0 && text.charAt(end - 1) == '\n') end--;
         return text.substring(0, end);
     }
 
+    static int unsupportedIndex(String text) {
+        for (int i = 0; i < text.length(); i++) {
+            char c = text.charAt(i);
+            if (c != '\n' && (c < 0x20 || c > 0x7e)) return i;
+        }
+        return -1;
+    }
+
     static int lines(String text) {
         if (text.isEmpty()) return 0;
         int lines = 1;
-        for (int i = 0; i < text.length(); i++) {
-            if (text.charAt(i) == '\n') lines++;
-        }
+        for (int i = 0; i < text.length(); i++) if (text.charAt(i) == '\n') lines++;
         return lines;
     }
 }

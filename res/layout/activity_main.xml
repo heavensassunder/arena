@@ -23,9 +23,9 @@
             android:id="@+id/connect" style="@style/PlainAction"
             android:layout_width="wrap_content" android:layout_height="wrap_content"
             android:background="@drawable/pill" android:paddingHorizontal="14dp"
-            android:drawableStart="@drawable/ic_bluetooth" android:drawablePadding="5dp"
+            android:drawableStart="@drawable/ic_key" android:drawablePadding="5dp"
             android:singleLine="true" android:ellipsize="end" android:maxWidth="162dp"
-            android:text="@string/connect_pc" />
+            android:text="@string/keyboard_setup" />
     </LinearLayout>
 
     <LinearLayout
@@ -164,5 +164,4 @@
                 android:layout_marginTop="4dp" android:text="@string/type_pc" />
         </LinearLayout>
     </LinearLayout>
-    <include layout="@layout/typing" />
 </LinearLayout>

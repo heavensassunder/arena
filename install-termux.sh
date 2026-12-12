@@ -39,10 +39,10 @@ check_android() {
         if [[ "$raw" =~ ^[[:space:]]*([0-9]{1,5})[[:space:]]*$ ]]; then
             sdk=$((10#${BASH_REMATCH[1]}))
             if (( sdk == 0 )); then continue; fi
-            if (( sdk < 30 )); then
-                fail "This phone reports API $sdk. Keyloom needs API 30 (Android 11) or newer. Try your other phone."
+            if (( sdk < 27 )); then
+                fail "This phone reports API $sdk. Keyloom needs API 27 (Android 8.1) or newer."
             fi
-            echo "Keyloom: API $sdk meets the Android version requirement."
+            echo "Keyloom: API $sdk meets the Android 8.1+ requirement."
             return 0
         fi
     done
