@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="canvas">#0F121A</color>
+    <color name="surface">#1B202C</color>
+    <color name="inset">#141923</color>
+    <color name="edge">#303746</color>
+    <color name="ink">#F4F7FB</color>
+    <color name="secondary">#ABB6CA</color>
+    <color name="muted">#8D9BB0</color>
+    <color name="mint">#85EEC1</color>
+    <color name="mint_ink">#08271E</color>
+    <color name="mint_wash">#19362F</color>
+    <color name="lilac">#BEADFF</color>
+    <color name="warning">#FFAAAD</color>
+    <color name="warning_wash">#39242D</color>
+    <color name="code">#DDE7F5</color>
+    <color name="ripple">#22FFFFFF</color>
+</resources>

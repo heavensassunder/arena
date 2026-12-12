@@ -1,63 +1,81 @@
-# Arena AI — Standalone Linux Personal Browser
+# Keyloom
 
-A dedicated native Linux personal browser built exclusively for **[arena.ai](https://arena.ai)** — completely independent of Chrome, Firefox, or Electron, with its own WebKit2GTK browser engine, persistent login storage, custom dark UI, and a Desktop front-page icon.
+Keyloom turns an **Android 11 or newer** phone into a Bluetooth keyboard for a computer. Describe a coding task, generate a draft with Gemini, review or edit it, then send the text as individual keystrokes. No PC companion, VS Code extension, third-party keyboard app, clipboard bridge or accessibility service is required.
 
-<p align="center">
-  <img src="assets/icons/256x256.png" width="128" height="128" alt="Arena AI Desktop Icon" />
-</p>
+Keyloom is a native Java app (`app.keyloom`, minimum API 30, target API 35). It uses the Android framework directly. There is no Gradle project or Android Studio requirement.
 
-## Features
+## Install from GitHub in Termux
 
-- **Its Own Native Personal Browser Engine**:
-  - Powered directly by Linux **GTK3 + WebKit2GTK** (with automatic **QtWebEngine** backup), requiring no external Chrome, Chromium, Firefox, or Node/Electron installation.
-  - Works natively on both **`x86_64`** and **`aarch64` (ARM64)**, as a standard user or **`root@localhost`** (including PRoot / container / VNC / Wayland / X11 desktops).
-  - Auto-installs its native WebKit2GTK engine automatically on first run if not yet present on your system.
-- **Desktop Front-Page & App Menu Icon**:
-  - Places an executable, trusted **Arena AI** icon directly on your Desktop (`~/Desktop/arena-ai.desktop` or `/root/Desktop/arena-ai.desktop`) and in your system application launcher (`StartupWMClass=arena-ai`).
-- **App-Like Personal Browser Controls**:
-  - Custom dark obsidian toolbar with Back, Forward, Reload, **Arena Home (`Ctrl+N`)**, route/URL bar (`Ctrl+L`), **Always-on-Top** pin (`Ctrl+Shift+T`), and **Immersive App-Only Mode (`Ctrl+Shift+B`)** to hide the toolbar completely.
-  - Hidden tab bar when a single Arena session is open; automatically reveals sleek dark tabs when opening additional tabs (`Ctrl+T`) or OAuth sign-in popups (`window.opener` preserved for Google/GitHub sign-in).
-  - Persistent SQLite cookies, `LocalStorage`, window size, zoom level, and last visited `arena.ai` page across restarts.
-  - Built-in **Find in Page (`Ctrl+F`)**, file upload/download support (`~/Downloads`), and dark offline auto-reconnect screen.
-
-## Quick Install & Run
+On the phone, run the following in a current Termux installation. This downloads the [Bash installer](install-termux.sh) from the Keyloom branch, not the desktop app on `main`. No source ZIP is needed.
 
 ```bash
-git clone https://github.com/heavensassunder/arena.git
-cd arena
-./install.sh
-arena-ai
+pkg install -y curl &&
+curl -fsSL -H 'Accept: application/vnd.github.raw+json' \
+  'https://api.github.com/repos/heavensassunder/arena/contents/install-termux.sh?ref=arena%2Fbb3569fc-arena' \
+  -o "$HOME/install-termux.sh" &&
+bash "$HOME/install-termux.sh"
 ```
 
-*(You can also run `./bin/arena-ai` directly — on first launch it automatically installs the native WebKit2GTK runtime if missing and sets up your Desktop icon.)*
+The script installs missing build tools, clones `arena/bb3569fc-arena` into `~/keyloom-git`, runs the offline tests, builds and verifies `~/keyloom-git/build/Keyloom.apk`, then opens Android’s installer. Confirm **Install** on the phone. If prompted, allow Termux to install apps.
 
-## Build a `.deb` Package
+For updates, run `bash ~/install-termux.sh` again. It only fast-forwards a clean checkout of the expected branch and reuses your local signing key. If you installed a separately signed APK before, see the signing note below.
 
-```bash
-./build.sh
-apt install ./dist/arena-ai_2.0.0_all.deb
+## Build manually from a checkout
+
+Keep the checkout inside Termux’s home directory rather than shared Android storage. From the directory containing `AndroidManifest.xml`:
+
+```sh
+pkg update
+pkg install openjdk-21 aapt aapt2 d8 apksigner zip curl
+bash test.sh
+bash build.sh
+termux-open --view build/Keyloom.apk
 ```
 
-## Keyboard Shortcuts
+Allow Termux to install apps if Android asks. The same APK can be installed on both Android 11 and Android 13.
 
-| Shortcut | Action |
-| :--- | :--- |
-| `Ctrl + N` | Arena Home / New Chat (`https://arena.ai`) |
-| `Ctrl + T` / `Ctrl + W` | Open New Arena Tab / Close Tab |
-| `Ctrl + Shift + B` | Toggle Immersive Borderless App View (hide/show toolbar) |
-| `Ctrl + Shift + T` | Toggle Always on Top |
-| `Ctrl + L` | Focus Address / Route Bar |
-| `Ctrl + F` | Find in Page |
-| `Alt + Left` / `Alt + Right` | Back / Forward |
-| `Ctrl + R` / `Ctrl + Shift + R` | Reload / Hard Reload |
-| `Ctrl + +` / `Ctrl + -` / `Ctrl + 0` | Zoom In / Out / Reset |
-| `F11` | Toggle Fullscreen |
-| `Ctrl + Q` | Quit Arena AI |
+- The first build downloads a pinned, SHA-256-checked API 35 `android.jar` (about 26 MiB) from the Sable Android platforms mirror on GitHub. Later builds use the local copy. To use an installed platform instead, set `ANDROID_JAR` to its absolute path, or set `ANDROID_HOME` to an SDK with `platforms/android-35/android.jar`.
+- `build.sh` compiles resources with AAPT2, compiles Java with `javac`, generates DEX with D8, then aligns, signs and verifies the APK. Termux’s `aapt` package supplies `zipalign`.
+- The local signing identity is under `${XDG_CONFIG_HOME:-$HOME/.config}/keyloom/`. Keep both files private and back them up if you need to install updates. An APK signed by a different build environment cannot update an existing install. Uninstalling first removes saved keys.
 
-## Uninstall
+## Test Bluetooth before adding a Gemini key
 
-```bash
-./uninstall.sh
-# Or remove saved login cookies & settings too:
-./uninstall.sh --purge
+1. **On the phone**, close any other Bluetooth keyboard app. Tap **Connect PC**. On Android 12 and newer, grant **Nearby devices**. Android 11 uses the legacy Bluetooth permissions. Keyloom does not scan for devices or request location.
+2. Tap **Make visible for 2 minutes**. **On the computer**, add a Bluetooth device, select the phone and compare the pairing code on both screens. Keep Keyloom visible. If already paired, tap **Refresh** and select the PC. When the connected name appears, tap **Done**.
+3. Open an empty file in VS Code. Select the **English (US)** keyboard layout on the computer and turn off Caps Lock. Disable automatic indentation and pair insertion as described below.
+4. Tap **Try a sample** on the phone. This loads a short Python function without making an internet request. Review it and choose a speed (1–16 characters per second).
+5. Click in the empty editor, tap **Type on PC**, verify the destination, then **Start in 3s**. Compare the received text with the phone. **Pause** / **Resume** keep your place. **Stop** ends the session; a new session starts at the beginning.
+
+**Keep the intended editor focused.** A Bluetooth keyboard cannot tell which PC window is active, read the file or check the result. Never aim it at a terminal, password field or an untrusted computer. Newlines are real Enter keys. No input begins automatically after generating, pairing or reconnecting. Leaving the app, losing phone-window focus or losing the connection stops typing.
+
+### VS Code input settings
+
+VS Code can add characters of its own while a keyboard is typing. For an exact comparison, these settings in a temporary workspace prevent common edits:
+
+```json
+{
+  "editor.autoIndent": "none",
+  "editor.autoClosingBrackets": "never",
+  "editor.autoClosingQuotes": "never",
+  "editor.autoClosingComments": "never",
+  "editor.formatOnType": false,
+  "editor.acceptSuggestionOnEnter": "off"
+}
 ```
+
+The keyboard accepts printable US ASCII and line breaks. Tabs become four spaces; line endings are normalized and trailing line breaks removed. Review any changes before sending. Unsupported characters and drafts over 16,000 characters are rejected **before** transmission. If Android rejects a key report, the session stops rather than replaying a possibly duplicated character. Check the result on the PC.
+
+## Generate code
+
+1. Tap **Add key**. Choose one of three slots, enter a Gemini API key **on the phone**, and save. The default model ID is `gemini-flash-latest`; change it to a text-generation model available to your project if needed.
+2. Type a prompt including the programming language, then tap **Generate**. Only the prompt, generation instructions and selected credential are sent to Google over HTTPS. Do not put secrets in a prompt. Keyloom does not upload the PC screen, editor contents or existing draft.
+3. Review the editable Gemini draft before typing. Use AI assistance only where permitted. Timing is a fixed, user-selected speed; Keyloom does not simulate mistakes or disguise generated work.
+
+Keys are stored locally using AES-GCM with an Android Keystore key, not embedded in the APK. Tap the key label to replace, remove or explicitly select a key. A quota response stops generation and displays a retry message. There is no automatic account switching or retry loop. An unsuccessful request does not replace the current draft.
+
+## Troubleshooting and tests
+
+- **Keyboard unavailable:** Android version alone is not enough. The manufacturer must enable the classic Bluetooth **HID Device** profile. Keyloom checks registration on **Connect PC**. Close other keyboard apps and retry. Generation and editing still work without HID.
+- **Paired but not typing:** remove the old pairing on both devices and pair again from the PC while Keyloom’s connection panel is open. Confirm the PC accepts Bluetooth keyboards. Check the selected layout and slow the slider if the PC misses characters.
+- **Tests:** `bash test.sh` runs plain Java tests for character mapping, normalization, countdown, pacing, cancellation, pause/resume and failed reports. To also run the offline Gemini response fixtures, supply a JVM implementation of `org.json`: `JSON_JAR=/path/to/json.jar bash test.sh`. The SDK’s stub `android.jar` is not a runtime implementation.
+- **Device check:** on each phone, test the offline sample, pause/resume, stop during the countdown, and switching away mid-transfer. Check that switching back does not restart input. Only then test a live Gemini request with your own key.
