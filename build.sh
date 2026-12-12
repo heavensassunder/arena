@@ -6,7 +6,7 @@ umask 077
 
 for tool in java javac keytool aapt2 d8 zip zipalign apksigner; do
     if ! command -v "$tool" >/dev/null; then
-        echo "Missing $tool. In Termux: pkg install openjdk-21 aapt aapt2 d8 apksigner zip curl" >&2
+        echo "Missing $tool. In Termux: pkg install openjdk-21 aapt aapt2 d8 apksigner zip openssl libcurl curl" >&2
         exit 1
     fi
 done

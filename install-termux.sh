@@ -11,6 +11,17 @@ fail() {
     exit 1
 }
 
+ensure_curl() {
+    # A partially upgraded libcurl can exist on PATH but fail to load. Termux's
+    # pkg probes mirrors with curl, so use APT directly to repair this case.
+    if curl --version >/dev/null 2>&1; then return; fi
+    command -v apt-get >/dev/null || fail 'Repair curl with your Termux package manager, then retry.'
+    echo 'Repairing the Termux OpenSSL and curl packages…'
+    apt-get update
+    apt-get install -y openssl libcurl curl
+    curl --version >/dev/null || fail 'curl still cannot start. Run apt update && apt full-upgrade, then retry.'
+}
+
 install_tools() {
     local tool sdk prop=/system/bin/getprop
     if [[ ! -x "$prop" ]]; then prop=getprop; fi
@@ -22,10 +33,12 @@ install_tools() {
         fail 'Android 11 (API 30) or newer is required.'
     fi
 
-    for tool in git curl java javac keytool aapt2 zipalign d8 apksigner zip termux-open; do
+    ensure_curl
+    for tool in git java javac keytool aapt2 zipalign d8 apksigner zip termux-open; do
         if ! command -v "$tool" >/dev/null; then
             echo 'Installing the Termux build tools…'
-            pkg install -y git curl openjdk-21 aapt aapt2 d8 apksigner zip termux-tools
+            pkg install -y git openssl libcurl curl openjdk-21 aapt aapt2 d8 apksigner zip termux-tools
+            ensure_curl
             break
         fi
     done

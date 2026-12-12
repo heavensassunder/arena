@@ -6,10 +6,15 @@ Keyloom is a native Java app (`app.keyloom`, minimum API 30, target API 35). It 
 
 ## Install from GitHub in Termux
 
-On the phone, run the following in a current Termux installation. This downloads the [Bash installer](install-termux.sh) from the Keyloom branch, not the desktop app on `main`. No source ZIP is needed.
+On the phone, first make sure Termux can run `curl`. Use APT directly: `pkg` uses `curl` for mirror checks and can fail if `libcurl` was upgraded without OpenSSL.
 
 ```bash
-pkg install -y curl &&
+apt update && apt install -y openssl libcurl curl && curl --version
+```
+
+Once you see a version number, download and run the [Bash installer](install-termux.sh) from the Keyloom branch, not the desktop app on `main`. No source ZIP is needed.
+
+```bash
 curl -fsSL -H 'Accept: application/vnd.github.raw+json' \
   'https://api.github.com/repos/heavensassunder/arena/contents/install-termux.sh?ref=arena%2Fbb3569fc-arena' \
   -o "$HOME/install-termux.sh" &&
@@ -25,8 +30,8 @@ For updates, run `bash ~/install-termux.sh` again. It only fast-forwards a clean
 Keep the checkout inside Termux’s home directory rather than shared Android storage. From the directory containing `AndroidManifest.xml`:
 
 ```sh
-pkg update
-pkg install openjdk-21 aapt aapt2 d8 apksigner zip curl
+apt update
+apt install openjdk-21 aapt aapt2 d8 apksigner zip openssl libcurl curl
 bash test.sh
 bash build.sh
 termux-open --view build/Keyloom.apk
@@ -75,6 +80,7 @@ Keys are stored locally using AES-GCM with an Android Keystore key, not embedded
 
 ## Troubleshooting and tests
 
+- **`CANNOT LINK EXECUTABLE "curl"` or `SSL_set_quic_tls_early_data_enabled`:** run the first APT command above. If `curl --version` still fails, run `apt update && apt full-upgrade`, review the proposed package changes, then test `curl --version` again. `--fix-missing` is not a standalone command and does not fix a mismatched library. For slow downloads, use `termux-change-repo` to choose another Main mirror once curl works.
 - **Keyboard unavailable:** Android version alone is not enough. The manufacturer must enable the classic Bluetooth **HID Device** profile. Keyloom checks registration on **Connect PC**. Close other keyboard apps and retry. Generation and editing still work without HID.
 - **Paired but not typing:** remove the old pairing on both devices and pair again from the PC while Keyloom’s connection panel is open. Confirm the PC accepts Bluetooth keyboards. Check the selected layout and slow the slider if the PC misses characters.
 - **Tests:** `bash test.sh` runs plain Java tests for character mapping, normalization, countdown, pacing, cancellation, pause/resume and failed reports. To also run the offline Gemini response fixtures, supply a JVM implementation of `org.json`: `JSON_JAR=/path/to/json.jar bash test.sh`. The SDK’s stub `android.jar` is not a runtime implementation.
