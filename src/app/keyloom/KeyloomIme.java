@@ -148,12 +148,20 @@ public final class KeyloomIme extends InputMethodService {
                 ? R.string.ime_paused : R.string.ime_typing);
     }
 
+    private void discardStagedDraft() {
+        getSharedPreferences("keyboard", MODE_PRIVATE).edit().remove("draft").apply();
+        stagedText = "";
+    }
+
     private void stopSession() {
         TypingSession current = session;
         if (current == null) return;
         current.stop();
         session = null;
-        refreshDraft();
+        discardStagedDraft();
+        start.setEnabled(false);
+        pause.setEnabled(false);
+        stop.setEnabled(false);
         setStatus(getString(R.string.ime_stopped, current.sent()));
     }
 
@@ -172,16 +180,18 @@ public final class KeyloomIme extends InputMethodService {
         }
         if (phase == TypingSession.Phase.FAILED) {
             session = null;
+            discardStagedDraft();
             status.setText(getString(R.string.ime_failed, job.sent()));
-            start.setEnabled(true);
+            start.setEnabled(false);
             pause.setEnabled(false);
             stop.setEnabled(false);
             return;
         }
         if (phase == TypingSession.Phase.STOPPED) {
             session = null;
+            discardStagedDraft();
             status.setText(getString(R.string.ime_stopped, job.sent()));
-            start.setEnabled(true);
+            start.setEnabled(false);
             pause.setEnabled(false);
             stop.setEnabled(false);
             return;
