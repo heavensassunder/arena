@@ -32,6 +32,8 @@ public final class KeyloomIme extends InputMethodService {
     private String stagedText = "";
     private int stagedSpeed = 6;
     private boolean stagedLab;
+    private long stagedLabSeed;
+    private long stagedLabEstimateMs;
     private String logFileName;
 
     @Override public View onCreateInputView() {
@@ -93,10 +95,22 @@ public final class KeyloomIme extends InputMethodService {
         if (session == null) {
             stagedText = next == null ? "" : next;
             stagedSpeed = Math.max(1, Math.min(TypingSession.MAX_SPEED, rate));
-            stagedLab = getSharedPreferences("keyboard", MODE_PRIVATE).getBoolean("labMode", false);
+            android.content.SharedPreferences staged = getSharedPreferences("keyboard", MODE_PRIVATE);
+            stagedLab = staged.getBoolean("labMode", false);
+            if (stagedLab) {
+                stagedLabSeed = staged.getLong("labSeed", Long.MIN_VALUE);
+                stagedLabEstimateMs = staged.getLong("labEstimateMs", -1);
+                if (stagedLabSeed == Long.MIN_VALUE || stagedLabEstimateMs < 0) {
+                    stagedLabSeed = new Random().nextLong();
+                    stagedLabEstimateMs = HumanTyper.randomProfile(stagedLabSeed).estimateMs(stagedText);
+                    staged.edit().putLong("labSeed", stagedLabSeed)
+                            .putLong("labEstimateMs", stagedLabEstimateMs).apply();
+                }
+            }
             if (status != null) {
                 if (stagedText.isEmpty()) status.setText(R.string.ime_no_draft);
-                else if (stagedLab) status.setText(getString(R.string.lab_ready, stagedText.length()));
+                else if (stagedLab) status.setText(getString(R.string.lab_ready, stagedText.length(),
+                        estimateLabel(stagedLabEstimateMs)));
                 else status.setText(getString(R.string.ime_ready, stagedText.length(), stagedSpeed));
                 start.setText(stagedLab ? R.string.lab_start : R.string.start_typing);
                 start.setEnabled(!stagedText.isEmpty());
@@ -139,8 +153,7 @@ public final class KeyloomIme extends InputMethodService {
             activeConnection = connection;
             activeEditor = editor;
             if (stagedLab) {
-                long seed = new Random().nextLong();
-                HumanTyper profile = HumanTyper.randomProfile(seed);
+                HumanTyper profile = HumanTyper.randomProfile(stagedLabSeed);
                 holder[0] = new TypingSession(stagedText, profile,
                         step -> {
                             InputConnection current = activeConnection;
@@ -164,7 +177,8 @@ public final class KeyloomIme extends InputMethodService {
         pause.setEnabled(false);
         pause.setText(R.string.pause);
         stop.setEnabled(true);
-        setStatus(stagedLab ? getString(R.string.lab_countdown, session.seconds())
+        setStatus(stagedLab ? getString(R.string.lab_countdown, session.seconds(),
+                estimateLabel(session.plannedDurationMs()))
                 : getString(R.string.ime_countdown, session.seconds()));
         new Thread(session, stagedLab ? "Keyloom lab demo" : "Keyloom input").start();
     }
@@ -197,9 +211,12 @@ public final class KeyloomIme extends InputMethodService {
     }
 
     private void discardStagedDraft() {
-        getSharedPreferences("keyboard", MODE_PRIVATE).edit().remove("draft").remove("labMode").apply();
+        getSharedPreferences("keyboard", MODE_PRIVATE).edit().remove("draft").remove("labMode")
+                .remove("labSeed").remove("labEstimateMs").apply();
         stagedText = "";
         stagedLab = false;
+        stagedLabSeed = 0;
+        stagedLabEstimateMs = 0;
         activeConnection = null;
         activeEditor = null;
     }
@@ -276,7 +293,8 @@ public final class KeyloomIme extends InputMethodService {
             return;
         }
         if (phase == TypingSession.Phase.COUNTDOWN) {
-            status.setText(job.isLab() ? getString(R.string.lab_countdown, job.seconds())
+            status.setText(job.isLab() ? getString(R.string.lab_countdown, job.seconds(),
+                    estimateLabel(job.plannedDurationMs()))
                     : getString(R.string.ime_countdown, job.seconds()));
         } else if (phase == TypingSession.Phase.PAUSED) {
             status.setText(job.isLab() ? R.string.lab_paused : R.string.ime_paused);
@@ -295,6 +313,12 @@ public final class KeyloomIme extends InputMethodService {
         start.setEnabled(false);
         pause.setEnabled(phase != TypingSession.Phase.COUNTDOWN);
         stop.setEnabled(true);
+    }
+
+    private String estimateLabel(long millis) {
+        long minutes = Math.max(0, (millis + 59999) / 60000);
+        if (minutes < 60) return getString(R.string.lab_minutes, minutes);
+        return getString(R.string.lab_hours, minutes / 60, minutes % 60);
     }
 
     private void setStatus(int text) {

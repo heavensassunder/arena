@@ -10,6 +10,7 @@ import java.util.concurrent.TimeUnit;
 public final class CoreTest {
     public static void main(String[] args) throws Exception {
         drafts();
+        draftSizePresets();
         complete();
         stopAndFailure();
         pauseAndResume();
@@ -32,6 +33,17 @@ public final class CoreTest {
                 new TypingSession(text, 5, c -> true, s -> {});
                 throw new AssertionError("Unreviewed input was accepted");
             } catch (IllegalArgumentException expected) { /* rejected before any output */ }
+        }
+    }
+
+    private static void draftSizePresets() {
+        assert DraftSize.instruction(DraftSize.STANDARD).isEmpty();
+        assert DraftSize.instruction(DraftSize.MINUTES_30).contains("4,500 source characters");
+        assert DraftSize.instruction(DraftSize.HOUR_1).contains("9,000 source characters");
+        assert DraftSize.instruction(DraftSize.HOURS_2).contains("15,000 source characters");
+        for (int preset = DraftSize.MINUTES_30; preset <= DraftSize.HOURS_2; preset++) {
+            assert DraftSize.instruction(preset).contains("not a promise about typing time");
+            assert DraftSize.instruction(preset).contains(String.valueOf(CodeDraft.LIMIT));
         }
     }
 
@@ -82,6 +94,7 @@ public final class CoreTest {
         String text = source.toString().trim();
         HumanTyper first = HumanTyper.randomProfile(123456789L);
         HumanTyper second = HumanTyper.randomProfile(123456789L);
+        assert first.baseCps >= 2.5 && first.baseCps < 6.0;
         List<HumanTyper.Step> planA = first.plan(text);
         List<HumanTyper.Step> planB = second.plan(text);
         assert planA.size() == planB.size();
@@ -98,11 +111,13 @@ public final class CoreTest {
             if (a.injected) sawInjected = true;
         }
         assert sawPause && sawInjected;
+        long estimated = HumanTyper.randomProfile(123456789L).estimateMs(text);
         final int[] sent = {0};
         TypingSession session = new TypingSession(text, HumanTyper.randomProfile(123456789L),
                 step -> { sent[0]++; return true; }, job -> {}, millis -> {});
         session.run();
         assert session.isLab() && session.phase() == TypingSession.Phase.COMPLETE;
+        assert estimated == session.plannedDurationMs();
         assert sent[0] == session.sent() && session.sent() > text.length();
         String log = session.labCsv();
         assert log.contains("# synthetic_keyloom_demo,seed=123456789");

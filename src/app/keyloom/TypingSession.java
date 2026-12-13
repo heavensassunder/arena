@@ -82,6 +82,12 @@ final class TypingSession implements Runnable {
     int position() { return position; }
     int total() { return isLab() ? labPlan.size() : text.length(); }
     long waitRemainingMs() { return waitRemainingMs; }
+    long plannedDurationMs() {
+        if (!isLab()) return (long) text.length() * 1000 / speed;
+        long total = 0;
+        for (HumanTyper.Step step : labPlan) total += step.delayMs;
+        return total;
+    }
     String text() { return text; }
     boolean isLab() { return humanTyper != null; }
 

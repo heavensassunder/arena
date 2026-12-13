@@ -9,11 +9,13 @@ import android.text.TextWatcher;
 import android.view.View;
 import android.view.inputmethod.InputMethodManager;
 import android.provider.Settings;
+import android.widget.ArrayAdapter;
 import android.widget.Button;
 import android.widget.CheckBox;
 import android.widget.EditText;
 import android.widget.ScrollView;
 import android.widget.SeekBar;
+import android.widget.Spinner;
 import android.widget.TextView;
 
 import org.json.JSONException;
@@ -21,6 +23,7 @@ import org.json.JSONException;
 import java.io.IOException;
 import java.security.GeneralSecurityException;
 import java.util.Locale;
+import java.util.Random;
 
 public final class MainActivity extends Activity {
     private KeyVault vault;
@@ -31,6 +34,7 @@ public final class MainActivity extends Activity {
     private Button keys;
     private Button generate;
     private EditText prompt;
+    private Spinner draftSize;
     private EditText draft;
     private TextView count;
     private TextView feedback;
@@ -46,6 +50,19 @@ public final class MainActivity extends Activity {
         keys = findViewById(R.id.keys);
         generate = findViewById(R.id.generate);
         prompt = findViewById(R.id.prompt);
+        draftSize = findViewById(R.id.draft_size);
+        ArrayAdapter<CharSequence> sizeAdapter = ArrayAdapter.createFromResource(this,
+                R.array.draft_size_options, android.R.layout.simple_spinner_item);
+        sizeAdapter.setDropDownViewResource(android.R.layout.simple_spinner_dropdown_item);
+        draftSize.setAdapter(sizeAdapter);
+        draftSize.setSelection(getPreferences(MODE_PRIVATE).getInt("draftSize", DraftSize.STANDARD));
+        draftSize.setOnItemSelectedListener(new android.widget.AdapterView.OnItemSelectedListener() {
+            @Override public void onItemSelected(android.widget.AdapterView<?> parent, View view,
+                                                 int position, long id) {
+                getPreferences(MODE_PRIVATE).edit().putInt("draftSize", position).apply();
+            }
+            @Override public void onNothingSelected(android.widget.AdapterView<?> parent) {}
+        });
         draft = findViewById(R.id.draft);
         draft.setTypeface(Typeface.MONOSPACE);
         count = findViewById(R.id.draft_count);
@@ -165,6 +182,7 @@ public final class MainActivity extends Activity {
         setBusy(true);
         int slot = vault.active();
         String model = vault.model();
+        String sizeInstruction = DraftSize.instruction(draftSize.getSelectedItemPosition());
         new Thread(() -> {
             String key;
             try {
@@ -174,7 +192,7 @@ public final class MainActivity extends Activity {
                 return;
             }
             try {
-                complete(client, client.generate(key, model, task), null);
+                complete(client, client.generate(key, model, task + sizeInstruction), null);
             } catch (GeminiClient.Problem problem) {
                 complete(client, null, problem.getMessage());
             } catch (IOException networkError) {
@@ -202,6 +220,7 @@ public final class MainActivity extends Activity {
     private void setBusy(boolean busy) {
         feedback.setVisibility(View.GONE);
         prompt.setEnabled(!busy);
+        draftSize.setEnabled(!busy);
         keys.setEnabled(!busy);
         draft.setEnabled(!busy);
         findViewById(R.id.clear_draft).setEnabled(!busy);
@@ -288,8 +307,16 @@ public final class MainActivity extends Activity {
     }
 
     private void stage(String text, int rate, boolean lab) {
-        getSharedPreferences("keyboard", MODE_PRIVATE).edit()
-                .putString("draft", text).putInt("speed", rate).putBoolean("labMode", lab).apply();
+        android.content.SharedPreferences.Editor staged = getSharedPreferences("keyboard", MODE_PRIVATE).edit()
+                .putString("draft", text).putInt("speed", rate).putBoolean("labMode", lab);
+        if (lab) {
+            long seed = new Random().nextLong();
+            long estimate = HumanTyper.randomProfile(seed).estimateMs(text);
+            staged.putLong("labSeed", seed).putLong("labEstimateMs", estimate);
+        } else {
+            staged.remove("labSeed").remove("labEstimateMs");
+        }
+        staged.apply();
         message(getString(R.string.draft_staged), false);
     }
 

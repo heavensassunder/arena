@@ -47,6 +47,12 @@ final class HumanTyper {
                 0.01 + profile.nextDouble() * 0.03);
     }
 
+    long estimateMs(String text) {
+        long total = 0;
+        for (Step step : plan(text)) total += step.delayMs;
+        return total;
+    }
+
     List<Step> plan(String text) {
         List<Step> steps = new ArrayList<>();
         drift = 1.0;

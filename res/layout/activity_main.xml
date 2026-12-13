@@ -64,6 +64,18 @@
                         android:textSize="16sp" android:lineSpacingExtra="4dp"
                         android:importantForAutofill="no" android:inputType="textMultiLine|textCapSentences"
                         android:imeOptions="flagNoExtractUi|flagNoPersonalizedLearning" />
+                    <TextView
+                        style="@style/Label" android:labelFor="@id/draft_size"
+                        android:layout_width="wrap_content" android:layout_height="wrap_content"
+                        android:layout_marginTop="8dp" android:text="@string/draft_size_label" />
+                    <Spinner
+                        android:id="@+id/draft_size"
+                        android:layout_width="match_parent" android:layout_height="48dp"
+                        android:entries="@array/draft_size_options"
+                        android:contentDescription="@string/draft_size_label" />
+                    <TextView
+                        style="@style/Body" android:layout_width="match_parent" android:layout_height="wrap_content"
+                        android:text="@string/draft_size_note" android:textSize="12sp" />
                     <LinearLayout
                         android:layout_width="match_parent" android:layout_height="wrap_content"
                         android:layout_marginTop="12dp" android:orientation="horizontal"
