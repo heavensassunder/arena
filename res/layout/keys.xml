@@ -1,0 +1,38 @@
+<?xml version="1.0" encoding="utf-8"?>
+<ScrollView xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent" android:layout_height="wrap_content"
+    android:importantForAutofill="noExcludeDescendants">
+    <LinearLayout
+        android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="vertical"
+        android:paddingHorizontal="24dp" android:paddingTop="12dp" android:paddingBottom="4dp">
+        <TextView
+            style="@style/Body" android:layout_width="match_parent" android:layout_height="wrap_content"
+            android:text="@string/key_info" />
+        <TextView
+            style="@style/Label" android:layout_width="match_parent" android:layout_height="wrap_content"
+            android:layout_marginTop="16dp" android:labelFor="@id/slot" android:text="@string/key_slot" />
+        <Spinner
+            android:id="@+id/slot" android:layout_width="match_parent" android:layout_height="wrap_content"
+            android:minHeight="48dp" android:spinnerMode="dropdown" android:popupBackground="@color/inset" />
+        <EditText
+            android:id="@+id/secret" style="@style/Field"
+            android:layout_width="match_parent" android:layout_height="wrap_content"
+            android:layout_marginTop="6dp" android:inputType="textPassword"
+            android:saveEnabled="false" android:freezesText="false" android:maxLength="512" android:hint="@string/key_hint" />
+        <Button
+            android:id="@+id/forget" style="@style/PlainAction"
+            android:layout_width="wrap_content" android:layout_height="wrap_content"
+            android:layout_gravity="end" android:text="@string/key_forget" android:textColor="@color/warning" />
+        <TextView
+            style="@style/Label" android:layout_width="match_parent" android:layout_height="wrap_content"
+            android:layout_marginTop="12dp" android:layout_marginBottom="8dp"
+            android:labelFor="@id/model" android:text="@string/model_id" />
+        <EditText
+            android:id="@+id/model" style="@style/Field"
+            android:layout_width="match_parent" android:layout_height="wrap_content"
+            android:inputType="textNoSuggestions|textVisiblePassword" android:maxLength="108" />
+        <TextView
+            style="@style/Body" android:layout_width="match_parent" android:layout_height="wrap_content"
+            android:layout_marginTop="14dp" android:text="@string/key_note" android:textSize="13sp" />
+    </LinearLayout>
+</ScrollView>

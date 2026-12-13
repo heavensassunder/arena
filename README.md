@@ -1,63 +1,70 @@
-# Arena AI — Standalone Linux Personal Browser
+# Keyloom
 
-A dedicated native Linux personal browser built exclusively for **[arena.ai](https://arena.ai)** — completely independent of Chrome, Firefox, or Electron, with its own WebKit2GTK browser engine, persistent login storage, custom dark UI, and a Desktop front-page icon.
+Keyloom generates an editable code draft with Gemini, then offers it through a normal Android input method. Use it with a Bluetooth keyboard app that is already paired with your computer: focus that app's text-entry field, select Keyloom as the phone keyboard, and explicitly start the reviewed draft. This lets the app run on older tablets such as Android 8.1 without trying to make Android itself implement Bluetooth HID.
 
-<p align="center">
-  <img src="assets/icons/256x256.png" width="128" height="128" alt="Arena AI Desktop Icon" />
-</p>
+Keyloom is a native Java app (`app.keyloom`), minimum API 27 (Android 8.1). It uses the Android framework directly: no Gradle, Android Studio, overlay, Accessibility service, clipboard bridge, or PC companion is required. Bluetooth connectivity is provided by the separate keyboard app you choose and have tested.
 
-## Features
+## Install from GitHub in Termux
 
-- **Its Own Native Personal Browser Engine**:
-  - Powered directly by Linux **GTK3 + WebKit2GTK** (with automatic **QtWebEngine** backup), requiring no external Chrome, Chromium, Firefox, or Node/Electron installation.
-  - Works natively on both **`x86_64`** and **`aarch64` (ARM64)**, as a standard user or **`root@localhost`** (including PRoot / container / VNC / Wayland / X11 desktops).
-  - Auto-installs its native WebKit2GTK engine automatically on first run if not yet present on your system.
-- **Desktop Front-Page & App Menu Icon**:
-  - Places an executable, trusted **Arena AI** icon directly on your Desktop (`~/Desktop/arena-ai.desktop` or `/root/Desktop/arena-ai.desktop`) and in your system application launcher (`StartupWMClass=arena-ai`).
-- **App-Like Personal Browser Controls**:
-  - Custom dark obsidian toolbar with Back, Forward, Reload, **Arena Home (`Ctrl+N`)**, route/URL bar (`Ctrl+L`), **Always-on-Top** pin (`Ctrl+Shift+T`), and **Immersive App-Only Mode (`Ctrl+Shift+B`)** to hide the toolbar completely.
-  - Hidden tab bar when a single Arena session is open; automatically reveals sleek dark tabs when opening additional tabs (`Ctrl+T`) or OAuth sign-in popups (`window.opener` preserved for Google/GitHub sign-in).
-  - Persistent SQLite cookies, `LocalStorage`, window size, zoom level, and last visited `arena.ai` page across restarts.
-  - Built-in **Find in Page (`Ctrl+F`)**, file upload/download support (`~/Downloads`), and dark offline auto-reconnect screen.
-
-## Quick Install & Run
+Run these commands on the Android device:
 
 ```bash
-git clone https://github.com/heavensassunder/arena.git
-cd arena
-./install.sh
-arena-ai
+apt update && apt install -y openssl libcurl curl && curl --version
 ```
 
-*(You can also run `./bin/arena-ai` directly — on first launch it automatically installs the native WebKit2GTK runtime if missing and sets up your Desktop icon.)*
-
-## Build a `.deb` Package
+Then download and run the installer from the Keyloom branch (not the unrelated desktop project on `main`):
 
 ```bash
-./build.sh
-apt install ./dist/arena-ai_2.0.0_all.deb
+curl --retry 5 -fsSL -H 'Accept: application/vnd.github.raw+json' \
+  'https://api.github.com/repos/heavensassunder/arena/contents/install-termux.sh?ref=arena%2Fbb3569fc-arena' \
+  -o "$HOME/install-termux.sh" &&
+bash "$HOME/install-termux.sh"
 ```
 
-## Keyboard Shortcuts
+The installer checks for Android API 27+, installs the Termux build tools, clones `arena/bb3569fc-arena` into `~/keyloom-git`, runs the offline tests, builds and verifies `~/keyloom-git/build/Keyloom.apk`, then opens Android's package installer. Confirm **Install** and allow installs from Termux if Android asks. No source ZIP is needed.
 
-| Shortcut | Action |
-| :--- | :--- |
-| `Ctrl + N` | Arena Home / New Chat (`https://arena.ai`) |
-| `Ctrl + T` / `Ctrl + W` | Open New Arena Tab / Close Tab |
-| `Ctrl + Shift + B` | Toggle Immersive Borderless App View (hide/show toolbar) |
-| `Ctrl + Shift + T` | Toggle Always on Top |
-| `Ctrl + L` | Focus Address / Route Bar |
-| `Ctrl + F` | Find in Page |
-| `Alt + Left` / `Alt + Right` | Back / Forward |
-| `Ctrl + R` / `Ctrl + Shift + R` | Reload / Hard Reload |
-| `Ctrl + +` / `Ctrl + -` / `Ctrl + 0` | Zoom In / Out / Reset |
-| `F11` | Toggle Fullscreen |
-| `Ctrl + Q` | Quit Arena AI |
+If the version check is unclear, run `bash ~/install-termux.sh --check`; it prints the Android release and API values it detects. Android 8.1 is API 27. For updates, run `bash ~/install-termux.sh` again. The installer only fast-forwards a clean checkout of the expected branch and reuses its local signing identity.
 
-## Uninstall
+## Set up the Bluetooth keyboard app
 
-```bash
-./uninstall.sh
-# Or remove saved login cookies & settings too:
-./uninstall.sh --purge
+1. Open your Bluetooth Keyboard & Mouse app, connect it to the PC, and use its text-input field to confirm ordinary Gboard text reaches the PC.
+2. In Keyloom, tap **Keyboard setup**. Enable Keyloom in Android's input-method settings. Android will display its standard warning for third-party keyboards; review it and enable Keyloom only if you trust this app. Keyloom's input method sends the locally staged draft to the focused text field and does not make network requests.
+3. In the Bluetooth app, focus its text-entry field. Switch the Android keyboard from Gboard to **Keyloom** using the keyboard switcher. The Keyloom keyboard has Start, Pause, Stop, and Switch controls.
+4. On the PC, focus a blank VS Code editor—not a terminal or password prompt. In Keyloom, load the offline sample first, review it, choose a speed, and tap **Prepare for keyboard app**.
+5. Return to the Bluetooth keyboard app, confirm the correct text field is focused, select Keyloom if needed, and tap **Start in 3s**. Pause/stop are available in the keyboard panel. Check the PC result before sending another draft.
+
+The input-method route is not a screen overlay and does not tap Gboard. In ordinary mode it commits each reviewed character, including line breaks, to the focused Android field one at a time at the selected fixed speed. Lab Mode is an explicit exception that sends its synthetic character/backspace plan. Whether the third-party keyboard app forwards those inputs correctly depends on that app; test a short multiline sample on the actual device/app pair. Keyloom cannot see the PC display or determine which PC window has focus. Do not use it to enter secrets or type into a terminal.
+
+For code fidelity, use the English (US) layout on the PC and disable VS Code auto-indent and automatic bracket/quote insertion in a temporary workspace. Tabs are converted to four spaces, line endings are normalized, trailing line breaks removed, unsupported characters rejected, and drafts are limited to 16,000 characters. A stopped partial transfer is not resumed automatically.
+
+## Generate and review code
+
+1. Tap **Add key** and save a Gemini API key on the phone. The default model is `gemini-flash-latest`; change it to a text-generation model available to your project if needed.
+2. Describe the task, including the programming language. The **Approximate code size** selector offers Standard, roughly 30-minute-size (about 4,500 characters), 1-hour-size (about 9,000), and 2-hour-size (aiming near 15,000). These are rough size requests, not typing-time guarantees; Gemini may return less, and drafts are capped at 16,000 characters. Only the prompt, selected size instruction, and credential are sent to Google over HTTPS. Do not include secrets.
+3. Review and edit the returned draft before preparing it for the keyboard app. A quota error stops generation; keys are selected manually, with no automatic rotation or retry loop.
+
+Keys are stored locally using AES-GCM with an Android Keystore key, not embedded in the APK. Android backup is disabled. The input-method handoff stores the prepared code locally in the app's private preferences; it is removed after a completed send.
+
+**Lab Mode** is an optional, visibly labeled demo setting in the same app and is off by default. For a controlled demo on your own PC/AI, check **Lab Mode · synthetic demo** in Keyloom before preparing the reviewed draft, confirm the explicit Lab Mode dialog, then use the same Bluetooth keyboard app route and the clearly labeled **Start LAB DEMO** control. Lab Mode hides the normal speed slider, uses a slower randomized baseline of about 2–4.5 characters per second, with a per-run cap of roughly 10% above its baseline, varies per-character pacing, injects occasional simulated typos (some corrected, some left as typed), and may pause occasionally for up to two minutes; brief pauses are common while pauses longer than one minute are rare, and pause opportunities are spaced by several hundred typed characters. The keyboard shows an estimate for that run based on its generated plan, including its random delays and pauses; it excludes manual pauses, the start countdown, and device/app overhead, so actual time can differ. Start, Pause/Resume, and Stop remain manual controls. A private CSV ground-truth log is written to Keyloom's app-private files after a Lab Mode run ends; it includes the reviewed draft (Base64), random profile seed, and timestamped actions. The keyboard reports the saved filename. Keep the device private; uninstalling the app removes these files. This is a synthetic demo, not a way to conceal AI assistance; use AI only where permitted. With Lab Mode off, the original accurate fixed-speed typing behavior is unchanged.
+
+## Build manually from a Termux checkout
+
+```sh
+apt update
+apt install openjdk-21 aapt aapt2 d8 apksigner zip openssl libcurl curl
+bash test.sh
+bash build.sh
+termux-open --view build/Keyloom.apk
 ```
+
+The first build downloads a pinned, SHA-256-checked API 35 compilation `android.jar` (about 26 MiB) from the Sable Android platforms mirror on GitHub. The APK itself declares minimum API 27. To use an installed platform for compilation, set `ANDROID_JAR` to its absolute path, or set `ANDROID_HOME` to an SDK containing `platforms/android-35/android.jar`.
+
+The local signing identity is under `${XDG_CONFIG_HOME:-$HOME/.config}/keyloom/`. Keep both signing files private and back them up if you need to update an installed copy. An APK signed with a different identity cannot update an existing install; uninstalling first removes saved API keys.
+
+## Troubleshooting
+
+- **Android version check:** `bash ~/install-termux.sh --check` prints the detected release and API. API 27 is Android 8.1. Updating Termux packages does not update Android itself.
+- **`CANNOT LINK EXECUTABLE "curl"` or `SSL_set_quic_tls_early_data_enabled`:** run `apt update && apt install -y openssl libcurl curl`, then `curl --version`. If that still fails, use `apt update && apt full-upgrade`, review the proposed package changes, and retry. `--fix-missing` is not a standalone command. For slow downloads, use `termux-change-repo` to choose another Main mirror.
+- **Keyloom not listed as a keyboard:** tap **Keyboard setup** again and enable it in Android's language/input settings. When the Bluetooth app's text field is focused, switch input methods from the keyboard switcher.
+- **Text appears on the tablet but not the PC:** the Bluetooth app may not forward text committed by an input method the same way it forwards Gboard typing. Stop, check both fields, and do not assume the transfer succeeded. This path must be verified on the actual tablet and keyboard-app version.
+- **Tests:** `bash test.sh` runs JVM checks for draft normalization/preflight, per-character pacing, countdown, cancellation, pause/resume, and offline Gemini request/response fixtures. Supply `JSON_JAR=/path/to/json.jar` to run the Gemini fixtures.

@@ -1,0 +1,104 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Keyloom</string>
+    <string name="keyboard_setup">Keyboard setup</string>
+    <string name="ime_settings_unavailable">Could not open Android keyboard settings. Open Settings and enable Keyloom under Languages and input.</string>
+    <string name="prepare_title">Prepare draft for typing?</string>
+    <string name="prepare_draft">Prepare draft</string>
+    <string name="prepare_body">%1$d characters · about %2$s\n\nFirst connect your Bluetooth Keyboard &amp; Mouse app to the PC. Open that app’s text-entry field, switch the phone’s keyboard to Keyloom, and tap Start. Make sure VS Code has a blank file focused on the PC and the English (US) layout selected. To prevent editor-added characters, turn off auto-indent, auto-closing brackets and quotes, format-on-type, and accepting suggestions on Enter in this workspace.\n\nKeyloom can only enter text into the focused phone field. It cannot see which PC window is focused. Do not target a terminal or password field.</string>
+    <string name="draft_staged">Draft prepared. Open the Bluetooth keyboard app, focus its text field, switch to Keyloom, and tap Start.</string>
+    <string name="ime_name">Keyloom</string>
+    <string name="ime_no_draft">No prepared draft. Review code in Keyloom and tap Prepare first.</string>
+    <string name="ime_no_text_field">Focus the Bluetooth keyboard app’s text-entry field first.</string>
+    <string name="ime_password_blocked">Typing is disabled in password fields.</string>
+    <string name="ime_invalid_draft">Draft is invalid. Return to Keyloom and review it again.</string>
+    <string name="ime_ready">Ready · %1$d characters · %2$d chars/s</string>
+    <string name="ime_countdown">Starting in %1$d… Ensure the PC editor is focused.</string>
+    <string name="ime_typing">Typing into the focused app…</string>
+    <string name="ime_stopping">Stopping…</string>
+    <string name="ime_progress">%1$d / %2$d characters · %3$d chars/s</string>
+    <string name="ime_paused">Paused · check the PC cursor before resuming.</string>
+    <string name="ime_stopped">Stopped after %1$d characters. Draft cleared to prevent duplicate typing. Check both screens, then prepare it again if safe.</string>
+    <string name="ime_complete">Entered %1$d characters. Check the PC result.</string>
+    <string name="ime_failed">Input stopped after %1$d characters. Draft cleared to prevent duplicates. Check both screens before preparing again.</string>
+    <string name="keyboard_picker">Switch</string>
+    <string name="start_typing">Start in 3s</string>
+    <string name="pause">Pause</string>
+    <string name="resume">Resume</string>
+    <string name="stop">Stop</string>
+    <string name="prompt">Prompt</string>
+    <string name="prompt_hint">Describe the code you need, e.g. a Python function that checks for prime numbers.</string>
+    <string name="draft_size_label">Approximate code size</string>
+    <string name="draft_size_note">Presets guide the amount of code, not exact typing time. Gemini may return less, and Keyloom has a 16,000-character limit.</string>
+    <string-array name="draft_size_options">
+        <item>Standard</item>
+        <item>Roughly 30-minute size</item>
+        <item>Roughly 1-hour size</item>
+        <item>Roughly 2-hour size</item>
+    </string-array>
+    <string name="lab_minutes">about %1$d min</string>
+    <string name="lab_hours">about %1$d hr %2$d min</string>
+    <string name="prompt_required">Describe what you want to generate first.</string>
+    <string name="gemini">Gemini</string>
+    <string name="generate">Generate</string>
+    <string name="generating">Writing…</string>
+    <string name="cancel">Cancel</string>
+    <string name="draft">Code draft</string>
+    <string name="draft_empty">Your editable code will appear here</string>
+    <string name="try_sample">Try a sample</string>
+    <string name="sample_code" formatted="false">"# Keyloom keyboard test\ndef greet(name):\n    return f\"Hello, {name}!\""</string>
+    <string name="sample_loaded">Offline sample loaded. Review it, then prepare it for your Bluetooth keyboard app.</string>
+    <string name="draft_description">Editable code. Review every line before typing.</string>
+    <string name="draft_count">%1$d chars</string>
+    <string name="draft_ai_count">Gemini · %1$d chars</string>
+    <string name="clear_draft">Clear draft</string>
+    <string name="clear_question">Clear this draft?</string>
+    <string name="replace_question">Replace this draft?</string>
+    <string name="replace_notice">If Gemini returns code, it will replace your current draft.</string>
+    <string name="generated">Gemini draft ready. Review and edit it before typing.</string>
+    <string name="network_failure">Could not reach Gemini. Check your internet connection and try again.</string>
+    <string name="invalid_response">Gemini returned an unreadable response. Your draft has not changed.</string>
+    <string name="lab_mode">Lab Mode · synthetic demo (off by default)</string>
+    <string name="lab_explanation">DEMO ONLY: slower randomized pacing, occasional pauses up to 2 minutes, and simulated typos. Pauses are spaced farther apart and usually brief. Uses your reviewed draft. The keyboard estimates this run from its generated plan; manual pauses and device/app overhead add time. A private CSV includes the draft and action log. Ordinary mode stays accurate.</string>
+    <string name="lab_prepare_title">Prepare Lab Mode demo?</string>
+    <string name="lab_prepare_body">This explicitly labeled demo simulates typing from your reviewed draft, with occasional errors and spaced, usually brief pauses up to two minutes. Use only in your own controlled test. The Bluetooth keyboard app route is unchanged; check PC focus before starting. A private local CSV will contain the reviewed draft and a timestamped action log.</string>
+    <string name="lab_prepare_button">Prepare LAB DEMO</string>
+    <string name="lab_start">Start LAB DEMO in 3s</string>
+    <string name="lab_ready">LAB MODE · %1$d characters · estimated active time: %2$s</string>
+    <string name="lab_countdown">LAB DEMO starts in %1$d… estimated active time: %2$s. Confirm the PC editor is focused.</string>
+    <string name="lab_progress">LAB DEMO · %1$d / %2$d actions</string>
+    <string name="lab_stopping">Stopping LAB DEMO…</string>
+    <string name="lab_typing">LAB DEMO typing into the focused app…</string>
+    <string name="lab_paused">LAB DEMO paused · check PC focus before resuming.</string>
+    <string name="lab_long_pause">LAB DEMO pause · %1$d:%2$02d remaining. Resume or stop manually.</string>
+    <string name="lab_complete">LAB DEMO complete · local log: %1$s</string>
+    <string name="lab_stopped">LAB DEMO stopped · local log: %1$s</string>
+    <string name="lab_failed">LAB DEMO failed · local log: %1$s</string>
+    <string name="lab_log_failed">LAB DEMO ended, but the local ground-truth log could not be saved.</string>
+    <string name="speed">Speed</string>
+    <string name="rate">%1$d chars/s</string>
+    <string name="type_pc">Prepare for keyboard app</string>
+    <string name="type_time">Prepare draft  ·  %1$s</string>
+    <string name="review_changes">Tabs became spaces and trailing line breaks were removed where needed. Review the updated draft.</string>
+    <string name="unsupported">Line %1$d has %2$s. Use printable US English characters and line breaks only.</string>
+    <string name="too_long">Keep the draft to %1$d characters or fewer.</string>
+    <string name="add_key">Add key</string>
+    <string name="active_key">Key %1$d</string>
+    <string name="gemini_settings">Gemini settings</string>
+    <string name="key_info">Generation sends your prompt and the selected API key to Google. Keys are stored encrypted on this phone.</string>
+    <string name="key_slot">Active key</string>
+    <string name="slot_saved">Key %1$d   ·   Saved</string>
+    <string name="slot_empty">Key %1$d   ·   Empty</string>
+    <string name="key_hint">Gemini API key</string>
+    <string name="keep_saved">Leave blank to keep saved key</string>
+    <string name="model_id">Model ID</string>
+    <string name="model_invalid">Use the model ID, for example gemini-flash-latest.</string>
+    <string name="key_invalid">Enter a valid Gemini API key for this slot.</string>
+    <string name="key_unavailable">Cannot open the key. Save it again in Gemini settings.</string>
+    <string name="key_failed">Could not encrypt the key with Android Keystore. No key was saved.</string>
+    <string name="key_forget">Remove key</string>
+    <string name="key_forget_confirm">Remove key %1$d from this phone?</string>
+    <string name="key_note">Choose keys manually. Generation stops if the project reaches its quota.</string>
+    <string name="save">Save</string>
+
+</resources>

@@ -1,0 +1,337 @@
+package app.keyloom;
+
+import android.app.Activity;
+import android.app.AlertDialog;
+import android.graphics.Typeface;
+import android.os.Bundle;
+import android.text.Editable;
+import android.text.TextWatcher;
+import android.view.View;
+import android.view.inputmethod.InputMethodManager;
+import android.provider.Settings;
+import android.widget.ArrayAdapter;
+import android.widget.Button;
+import android.widget.CheckBox;
+import android.widget.EditText;
+import android.widget.ScrollView;
+import android.widget.SeekBar;
+import android.widget.Spinner;
+import android.widget.TextView;
+
+import org.json.JSONException;
+
+import java.io.IOException;
+import java.security.GeneralSecurityException;
+import java.util.Locale;
+import java.util.Random;
+
+public final class MainActivity extends Activity {
+    private KeyVault vault;
+    private GeminiClient generation;
+    private boolean geminiDraft;
+    private View root;
+    private Button connect;
+    private Button keys;
+    private Button generate;
+    private EditText prompt;
+    private Spinner draftSize;
+    private EditText draft;
+    private TextView count;
+    private TextView feedback;
+    private SeekBar speed;
+    private Button type;
+    private CheckBox labMode;
+
+    @Override protected void onCreate(Bundle state) {
+        super.onCreate(state);
+        setContentView(R.layout.activity_main);
+        root = findViewById(R.id.root);
+        connect = findViewById(R.id.connect);
+        keys = findViewById(R.id.keys);
+        generate = findViewById(R.id.generate);
+        prompt = findViewById(R.id.prompt);
+        draftSize = findViewById(R.id.draft_size);
+        ArrayAdapter<CharSequence> sizeAdapter = ArrayAdapter.createFromResource(this,
+                R.array.draft_size_options, android.R.layout.simple_spinner_item);
+        sizeAdapter.setDropDownViewResource(android.R.layout.simple_spinner_dropdown_item);
+        draftSize.setAdapter(sizeAdapter);
+        draftSize.setSelection(getPreferences(MODE_PRIVATE).getInt("draftSize", DraftSize.STANDARD));
+        draftSize.setOnItemSelectedListener(new android.widget.AdapterView.OnItemSelectedListener() {
+            @Override public void onItemSelected(android.widget.AdapterView<?> parent, View view,
+                                                 int position, long id) {
+                getPreferences(MODE_PRIVATE).edit().putInt("draftSize", position).apply();
+            }
+            @Override public void onNothingSelected(android.widget.AdapterView<?> parent) {}
+        });
+        draft = findViewById(R.id.draft);
+        draft.setTypeface(Typeface.MONOSPACE);
+        count = findViewById(R.id.draft_count);
+        feedback = findViewById(R.id.feedback);
+        speed = findViewById(R.id.speed);
+        type = findViewById(R.id.type);
+        labMode = findViewById(R.id.lab_mode);
+        labMode.setChecked(getPreferences(MODE_PRIVATE).getBoolean("labMode", false));
+        labMode.setOnCheckedChangeListener((button, checked) -> {
+            getPreferences(MODE_PRIVATE).edit().putBoolean("labMode", checked).apply();
+            findViewById(R.id.lab_explanation).setVisibility(checked ? View.VISIBLE : View.GONE);
+            findViewById(R.id.speed_controls).setVisibility(checked ? View.GONE : View.VISIBLE);
+            updateSpeed();
+        });
+        findViewById(R.id.lab_explanation).setVisibility(labMode.isChecked() ? View.VISIBLE : View.GONE);
+        findViewById(R.id.speed_controls).setVisibility(labMode.isChecked() ? View.GONE : View.VISIBLE);
+        vault = new KeyVault(this);
+        geminiDraft = state != null && state.getBoolean("geminiDraft");
+        connect.setText(R.string.keyboard_setup);
+        connect.setCompoundDrawablesRelativeWithIntrinsicBounds(R.drawable.ic_key, 0, 0, 0);
+        connect.setOnClickListener(v -> openInputSettings());
+        keys.setOnClickListener(v -> openKeys());
+        generate.setOnClickListener(v -> generateOrCancel());
+        findViewById(R.id.sample).setOnClickListener(v -> {
+            hideKeyboard();
+            replaceDraft(getString(R.string.sample_code), false);
+            message(getString(R.string.sample_loaded), false);
+        });
+        findViewById(R.id.clear_draft).setOnClickListener(v -> new AlertDialog.Builder(this)
+                .setTitle(R.string.clear_question)
+                .setNegativeButton(R.string.cancel, null)
+                .setPositiveButton(R.string.clear_draft, (d, which) -> {
+                    hideKeyboard();
+                    replaceDraft("", false);
+                }).show());
+        draft.setOnFocusChangeListener((v, focused) -> updateEditor());
+        draft.addTextChangedListener(new TextWatcher() {
+            @Override public void onTextChanged(CharSequence text, int start, int before, int added) {
+                if (text.length() == 0) geminiDraft = false;
+                android.content.SharedPreferences staged = getSharedPreferences("keyboard", MODE_PRIVATE);
+                if (staged.contains("draft")) staged.edit().remove("draft").apply();
+                feedback.setVisibility(View.GONE);
+                updateEditor();
+            }
+            @Override public void beforeTextChanged(CharSequence s, int start, int count, int after) {}
+            @Override public void afterTextChanged(Editable text) {}
+        });
+        speed.setMax(TypingSession.MAX_SPEED);
+        speed.setProgress(getPreferences(MODE_PRIVATE).getInt("speed", 6));
+        speed.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener() {
+            @Override public void onProgressChanged(SeekBar bar, int value, boolean fromUser) { updateSpeed(); }
+            @Override public void onStartTrackingTouch(SeekBar bar) {}
+            @Override public void onStopTrackingTouch(SeekBar bar) {
+                getPreferences(MODE_PRIVATE).edit().putInt("speed", bar.getProgress()).apply();
+            }
+        });
+        type.setOnClickListener(v -> review());
+        showActiveKey();
+        updateEditor();
+    }
+
+    private void hideKeyboard() {
+        root.requestFocus();
+        getSystemService(InputMethodManager.class).hideSoftInputFromWindow(root.getWindowToken(), 0);
+    }
+
+    private void openInputSettings() {
+        hideKeyboard();
+        try {
+            startActivity(new android.content.Intent(Settings.ACTION_INPUT_METHOD_SETTINGS));
+        } catch (RuntimeException unavailable) {
+            message(getString(R.string.ime_settings_unavailable), true);
+        }
+    }
+
+    private void openKeys() {
+        hideKeyboard();
+        new KeySettings(this, vault, this::showActiveKey).show();
+    }
+
+    private void showActiveKey() {
+        int slot = vault.active();
+        keys.setText(vault.has(slot) ? getString(R.string.active_key, slot + 1) : getString(R.string.add_key));
+    }
+
+    private void generateOrCancel() {
+        hideKeyboard();
+        if (generation != null) {
+            generation.cancel();
+            generation = null;
+            setBusy(false);
+            return;
+        }
+        String task = prompt.getText().toString().trim();
+        if (task.isEmpty()) {
+            prompt.setError(getString(R.string.prompt_required));
+            prompt.requestFocus();
+            return;
+        }
+        if (!vault.has(vault.active())) {
+            openKeys();
+            return;
+        }
+        if (draft.length() == 0) {
+            generate(task);
+        } else {
+            new AlertDialog.Builder(this)
+                    .setTitle(R.string.replace_question).setMessage(R.string.replace_notice)
+                    .setNegativeButton(R.string.cancel, null)
+                    .setPositiveButton(R.string.generate, (d, which) -> generate(task)).show();
+        }
+    }
+
+    private void generate(String task) {
+        GeminiClient client = new GeminiClient();
+        generation = client;
+        setBusy(true);
+        int slot = vault.active();
+        String model = vault.model();
+        String sizeInstruction = DraftSize.instruction(draftSize.getSelectedItemPosition());
+        new Thread(() -> {
+            String key;
+            try {
+                key = vault.unlock(slot);
+            } catch (GeneralSecurityException | IOException | RuntimeException unrecoverable) {
+                complete(client, null, getString(R.string.key_unavailable));
+                return;
+            }
+            try {
+                complete(client, client.generate(key, model, task + sizeInstruction), null);
+            } catch (GeminiClient.Problem problem) {
+                complete(client, null, problem.getMessage());
+            } catch (IOException networkError) {
+                complete(client, null, getString(R.string.network_failure));
+            } catch (JSONException | RuntimeException malformed) {
+                complete(client, null, getString(R.string.invalid_response));
+            }
+        }, "Gemini request").start();
+    }
+
+    private void complete(GeminiClient client, String result, String error) {
+        runOnUiThread(() -> {
+            if (client != generation || isDestroyed()) return;
+            generation = null;
+            setBusy(false);
+            if (error != null) {
+                message(error, true);
+            } else {
+                replaceDraft(result, true);
+                message(getString(R.string.generated), false);
+            }
+        });
+    }
+
+    private void setBusy(boolean busy) {
+        feedback.setVisibility(View.GONE);
+        prompt.setEnabled(!busy);
+        draftSize.setEnabled(!busy);
+        keys.setEnabled(!busy);
+        draft.setEnabled(!busy);
+        findViewById(R.id.clear_draft).setEnabled(!busy);
+        findViewById(R.id.sample).setEnabled(!busy);
+        findViewById(R.id.generating).setVisibility(busy ? View.VISIBLE : View.GONE);
+        ((TextView) findViewById(R.id.provider)).setText(busy ? R.string.generating : R.string.gemini);
+        generate.setText(busy ? R.string.cancel : R.string.generate);
+        generate.setCompoundDrawablesRelativeWithIntrinsicBounds(0, 0, busy ? 0 : R.drawable.ic_arrow, 0);
+        updateEditor();
+    }
+
+    private void replaceDraft(String code, boolean fromGemini) {
+        geminiDraft = fromGemini;
+        draft.setText(code);
+        draft.setSelection(0);
+        ScrollView viewport = findViewById(R.id.workspace_scroll);
+        View heading = (View) findViewById(R.id.draft_heading).getParent();
+        viewport.post(() -> viewport.smoothScrollTo(0, code.isEmpty() ? 0 : heading.getTop()));
+    }
+
+    private void updateEditor() {
+        int length = draft.length();
+        count.setText(length == 0 ? "" : getString(geminiDraft ? R.string.draft_ai_count
+                : R.string.draft_count, length));
+        findViewById(R.id.clear_draft).setVisibility(length == 0 ? View.INVISIBLE : View.VISIBLE);
+        findViewById(R.id.empty_draft).setVisibility(length == 0 && !draft.hasFocus() ? View.VISIBLE : View.GONE);
+        type.setEnabled(generation == null && !draft.getText().toString().trim().isEmpty());
+        updateSpeed();
+    }
+
+    private void updateSpeed() {
+        int rate = speed.getProgress();
+        ((TextView) findViewById(R.id.rate)).setText(getString(R.string.rate, rate));
+        type.setText(labMode != null && labMode.isChecked()
+                ? (draft.length() == 0 ? getString(R.string.type_pc) : getString(R.string.lab_prepare_button))
+                : (draft.length() == 0 ? getString(R.string.type_pc)
+                : getString(R.string.type_time, duration(draft.length(), rate))));
+    }
+
+    private void review() {
+        hideKeyboard();
+        String original = draft.getText().toString();
+        String text = CodeDraft.forTyping(original);
+        if (text.length() > CodeDraft.LIMIT) {
+            message(getString(R.string.too_long, CodeDraft.LIMIT), true);
+            return;
+        }
+        if (!text.equals(original)) {
+            replaceDraft(text, geminiDraft);
+            message(getString(R.string.review_changes), false);
+            return;
+        }
+        int unsupported = CodeDraft.unsupportedIndex(text);
+        if (unsupported >= 0) {
+            String key = String.format(Locale.ROOT, "U+%04X", text.codePointAt(unsupported));
+            int line = CodeDraft.lines(text.substring(0, unsupported + 1));
+            message(getString(R.string.unsupported, line, key), true);
+            return;
+        }
+        int rate = speed.getProgress();
+        boolean lab = labMode.isChecked();
+        AlertDialog.Builder confirmation = new AlertDialog.Builder(this)
+                .setTitle(lab ? R.string.lab_prepare_title : R.string.prepare_title)
+                .setMessage(lab ? getString(R.string.lab_prepare_body)
+                        : getString(R.string.prepare_body, text.length(), duration(text.length(), rate)))
+                .setNegativeButton(R.string.cancel, null)
+                .setNeutralButton(R.string.keyboard_setup, (dialog, which) -> {
+                    stage(text, rate, lab);
+                    openInputSettings();
+                })
+                .setPositiveButton(R.string.prepare_draft, (dialog, which) -> stage(text, rate, lab));
+        confirmation.show();
+    }
+
+    private void message(String text, boolean warning) {
+        feedback.setText(text);
+        feedback.setTextColor(getColor(warning ? R.color.warning : R.color.mint));
+        feedback.setVisibility(View.VISIBLE);
+    }
+
+    @Override protected void onSaveInstanceState(Bundle out) {
+        out.putBoolean("geminiDraft", geminiDraft);
+        super.onSaveInstanceState(out);
+    }
+
+    private void stage(String text, int rate, boolean lab) {
+        android.content.SharedPreferences.Editor staged = getSharedPreferences("keyboard", MODE_PRIVATE).edit()
+                .putString("draft", text).putInt("speed", rate).putBoolean("labMode", lab);
+        if (lab) {
+            long seed = new Random().nextLong();
+            long estimate = HumanTyper.randomProfile(seed).estimateMs(text);
+            staged.putLong("labSeed", seed).putLong("labEstimateMs", estimate);
+        } else {
+            staged.remove("labSeed").remove("labEstimateMs");
+        }
+        staged.apply();
+        message(getString(R.string.draft_staged), false);
+    }
+
+    private static String duration(int characters, int rate) {
+        int seconds = (characters + rate - 1) / rate;
+        return String.format(Locale.ROOT, "%d:%02d", seconds / 60, seconds % 60);
+    }
+
+    @Override protected void onResume() {
+        super.onResume();
+        showActiveKey();
+    }
+
+    @Override protected void onDestroy() {
+        if (generation != null) generation.cancel();
+        super.onDestroy();
+    }
+}

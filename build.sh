@@ -1,109 +1,70 @@
 #!/usr/bin/env bash
+# Run with `bash build.sh` from a Termux checkout (or a Linux Android SDK shell).
 set -euo pipefail
+cd "$(dirname "$0")"
+umask 077
 
-REPO_DIR="$(cd -P "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-VERSION="2.0.0"
-APP_ID="arena-ai"
-OUT_DIR="$REPO_DIR/dist"
-STAGE_DIR="$OUT_DIR/deb-staging/${APP_ID}_${VERSION}_all"
-
-echo "==> Building Arena AI Personal Browser v${VERSION} (.deb)..."
-
-rm -rf "$STAGE_DIR"
-mkdir -p \
-  "$STAGE_DIR/DEBIAN" \
-  "$STAGE_DIR/opt/arena-ai" \
-  "$STAGE_DIR/usr/bin" \
-  "$STAGE_DIR/usr/local/bin" \
-  "$STAGE_DIR/usr/share/applications" \
-  "$STAGE_DIR/usr/share/pixmaps"
-
-cp -r "$REPO_DIR/src" "$REPO_DIR/assets" "$REPO_DIR/bin" "$REPO_DIR/desktop" "$STAGE_DIR/opt/arena-ai/"
-cp "$REPO_DIR/install.sh" "$REPO_DIR/uninstall.sh" "$STAGE_DIR/opt/arena-ai/"
-chmod 755 "$STAGE_DIR/opt/arena-ai/bin/arena-ai" "$STAGE_DIR/opt/arena-ai/install.sh" "$STAGE_DIR/opt/arena-ai/uninstall.sh"
-
-ln -sf /opt/arena-ai/bin/arena-ai "$STAGE_DIR/usr/bin/arena-ai"
-ln -sf /opt/arena-ai/bin/arena-ai "$STAGE_DIR/usr/local/bin/arena-ai"
-
-for size in 16 24 32 48 64 128 256 512; do
-  ICON_DIR="$STAGE_DIR/usr/share/icons/hicolor/${size}x${size}/apps"
-  mkdir -p "$ICON_DIR"
-  cp "$REPO_DIR/assets/icons/${size}x${size}.png" "$ICON_DIR/${APP_ID}.png"
+for tool in java javac keytool aapt2 d8 zip zipalign apksigner; do
+    if ! command -v "$tool" >/dev/null; then
+        echo "Missing $tool. In Termux: pkg install openjdk-21 aapt aapt2 d8 apksigner zip openssl libcurl curl" >&2
+        exit 1
+    fi
 done
-mkdir -p "$STAGE_DIR/usr/share/icons/hicolor/scalable/apps"
-cp "$REPO_DIR/assets/icons/arena-ai.svg" "$STAGE_DIR/usr/share/icons/hicolor/scalable/apps/${APP_ID}.svg"
-cp "$REPO_DIR/assets/icons/256x256.png" "$STAGE_DIR/usr/share/pixmaps/${APP_ID}.png"
 
-sed \
-  -e "s|@EXEC_PATH@|/usr/bin/arena-ai|g" \
-  -e "s|@ICON_VALUE@|/opt/arena-ai/assets/icons/512x512.png|g" \
-  "$REPO_DIR/desktop/arena-ai.desktop.in" > "$STAGE_DIR/usr/share/applications/${APP_ID}.desktop"
-chmod 644 "$STAGE_DIR/usr/share/applications/${APP_ID}.desktop"
-
-INSTALLED_KB="$(du -sk "$STAGE_DIR" | awk '{print $1}')"
-
-cat > "$STAGE_DIR/DEBIAN/control" <<EOF
-Package: ${APP_ID}
-Version: ${VERSION}
-Section: web
-Priority: optional
-Architecture: all
-Installed-Size: ${INSTALLED_KB}
-Depends: python3, python3-gi, python3-gi-cairo, gir1.2-gtk-3.0, gir1.2-webkit2-4.1 | gir1.2-webkit2-4.0 | python3-pyqt5.qtwebengine, ca-certificates
-Maintainer: Arena Desktop Contributors <support@arena.ai>
-Homepage: https://arena.ai
-Description: Standalone Linux personal browser for Arena.ai
- Arena AI's own dedicated GTK3 + WebKit2GTK personal browser with persistent
- cookies/login, tabs, find-in-page, immersive app mode, and Desktop icon.
-EOF
-
-cat > "$STAGE_DIR/DEBIAN/postinst" <<'EOF'
-#!/usr/bin/env bash
-set -e
-
-if command -v gtk-update-icon-cache >/dev/null 2>&1; then
-  gtk-update-icon-cache -f -t /usr/share/icons/hicolor >/dev/null 2>&1 || true
+# Prefer an installed SDK. A bare Termux installation needs only this one platform file.
+sdk_root=${ANDROID_HOME:-${ANDROID_SDK_ROOT:-}}
+if [[ -z ${ANDROID_JAR:-} && -n "$sdk_root" && -f "$sdk_root/platforms/android-35/android.jar" ]]; then
+    ANDROID_JAR="$sdk_root/platforms/android-35/android.jar"
 fi
-if command -v update-desktop-database >/dev/null 2>&1; then
-  update-desktop-database /usr/share/applications >/dev/null 2>&1 || true
+if [[ -z ${ANDROID_JAR:-} ]]; then
+    ANDROID_JAR=build/platform/android-35.jar
+    revision=1e98db1a199e8f7f85541af26bfc27019501b132
+    sha=4566663c3876e022b4fa4ced8c8697c4ab1688267f090114fd92d027b32e619b
+    mkdir -p build/platform
+    if [[ ! -f "$ANDROID_JAR" ]]; then
+        echo 'Fetching the pinned API 35 compilation stubs (26 MiB)…'
+        curl -fsSL --retry 2 --proto '=https' -H 'Accept: application/vnd.github.raw+json' \
+            "https://api.github.com/repos/Sable/android-platforms/contents/android-35/android.jar?ref=$revision" \
+            -o "$ANDROID_JAR.part"
+        echo "$sha  $ANDROID_JAR.part" | sha256sum -c -
+        mv "$ANDROID_JAR.part" "$ANDROID_JAR"
+    fi
+    echo "$sha  $ANDROID_JAR" | sha256sum -c -
 fi
+[[ -f "$ANDROID_JAR" ]] || { echo "Cannot read ANDROID_JAR=$ANDROID_JAR" >&2; exit 1; }
 
-create_shortcut_for_home() {
-  local uhome="$1"
-  local uowner="$2"
-  if [ -d "$uhome" ]; then
-    mkdir -p "$uhome/Desktop"
-    local shortcut="$uhome/Desktop/arena-ai.desktop"
-    cp /usr/share/applications/arena-ai.desktop "$shortcut"
-    chmod 755 "$shortcut"
-    [ -n "$uowner" ] && chown "$uowner:$uowner" "$uhome/Desktop" "$shortcut" 2>/dev/null || true
-  fi
-}
+work=build/work
+apk=build/Keyloom.apk
+rm -rf "$work"
+mkdir -p "$work"/{gen,classes,dex}
+echo 'Compiling Android resources and Java…'
+aapt2 compile --dir res -o "$work/res.zip"
+aapt2 link -I "$ANDROID_JAR" --manifest AndroidManifest.xml --java "$work/gen" \
+    -o "$work/unsigned.apk" "$work/res.zip"
+javac -encoding UTF-8 --release 8 -Xlint:-options -classpath "$ANDROID_JAR" \
+    -d "$work/classes" src/app/keyloom/*.java "$work/gen/app/keyloom/R.java"
+(cd "$work/classes" && zip -q -r ../classes.jar .)
+d8 --min-api 27 --lib "$ANDROID_JAR" --output "$work/dex" "$work/classes.jar"
+zip -q -j "$work/unsigned.apk" "$work/dex/classes.dex"
+zipalign -f 4 "$work/unsigned.apk" "$work/aligned.apk"
 
-if [ -n "${SUDO_USER:-}" ] && [ "${SUDO_USER}" != "root" ]; then
-  UHOME="$(getent passwd "$SUDO_USER" | cut -d: -f6 || true)"
-  [ -n "$UHOME" ] && create_shortcut_for_home "$UHOME" "$SUDO_USER"
-else
-  create_shortcut_for_home "/root" "root"
+# Keep a private, stable local identity so the next build can update this install.
+keys=${XDG_CONFIG_HOME:-"$HOME/.config"}/keyloom
+mkdir -p "$keys"
+store="$keys/signing.p12"
+pass="$keys/signing.pass"
+if [[ ! -f "$store" && ! -f "$pass" ]]; then
+    echo 'Creating a local signing key…'
+    head -c 32 /dev/urandom | base64 > "$pass"
+    keytool -genkeypair -noprompt -storetype PKCS12 -keystore "$store" -storepass:file "$pass" \
+        -alias keyloom -keyalg RSA -keysize 3072 -validity 10000 -dname 'CN=Keyloom Local Build'
 fi
-EOF
-chmod 755 "$STAGE_DIR/DEBIAN/postinst"
-
-cat > "$STAGE_DIR/DEBIAN/postrm" <<'EOF'
-#!/usr/bin/env bash
-set -e
-if [ "${1:-}" = "remove" ] || [ "${1:-}" = "purge" ]; then
-  rm -f /root/Desktop/arena-ai.desktop 2>/dev/null || true
-  if [ -n "${SUDO_USER:-}" ] && [ "${SUDO_USER}" != "root" ]; then
-    UHOME="$(getent passwd "$SUDO_USER" | cut -d: -f6 || true)"
-    [ -n "$UHOME" ] && rm -f "$UHOME/Desktop/arena-ai.desktop" 2>/dev/null || true
-  fi
+if [[ ! -s "$store" || ! -s "$pass" ]]; then
+    echo "Incomplete signing identity. Restore signing.p12 and signing.pass in $keys." >&2
+    exit 1
 fi
-EOF
-chmod 755 "$STAGE_DIR/DEBIAN/postrm"
-
-mkdir -p "$OUT_DIR"
-DEB_OUT="$OUT_DIR/${APP_ID}_${VERSION}_all.deb"
-dpkg-deb --build --root-owner-group "$STAGE_DIR" "$DEB_OUT" >/dev/null
-rm -rf "$OUT_DIR/deb-staging"
-echo "==> Built Debian package: $DEB_OUT ($(du -h "$DEB_OUT" | awk '{print $1}'))"
+apksigner sign --ks "$store" --ks-pass "file:$pass" --ks-key-alias keyloom \
+    --out "$apk" "$work/aligned.apk"
+apksigner verify --min-sdk-version 27 "$apk"
+zipalign -c 4 "$apk"
+echo "Signed and verified: $apk"

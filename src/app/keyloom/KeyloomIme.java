@@ -1,0 +1,364 @@
+package app.keyloom;
+
+import android.inputmethodservice.InputMethodService;
+import android.os.Handler;
+import android.os.Looper;
+import android.text.InputType;
+import android.view.Gravity;
+import android.view.KeyEvent;
+import android.view.View;
+import android.view.inputmethod.EditorInfo;
+import android.view.inputmethod.InputConnection;
+import android.view.inputmethod.InputMethodManager;
+import android.widget.Button;
+import android.widget.LinearLayout;
+import android.widget.TextView;
+
+import java.io.FileOutputStream;
+import java.io.IOException;
+import java.nio.charset.StandardCharsets;
+import java.util.Random;
+
+/** Normal accurate typing by default; simulated behavior is isolated behind explicit LAB MODE. */
+public final class KeyloomIme extends InputMethodService {
+    private final Handler main = new Handler(Looper.getMainLooper());
+    private TextView status;
+    private Button start;
+    private Button pause;
+    private Button stop;
+    private TypingSession session;
+    private volatile InputConnection activeConnection;
+    private EditorInfo activeEditor;
+    private String stagedText = "";
+    private int stagedSpeed = 6;
+    private boolean stagedLab;
+    private long stagedLabSeed;
+    private long stagedLabEstimateMs;
+    private String logFileName;
+
+    @Override public View onCreateInputView() {
+        int pad = Math.round(12 * getResources().getDisplayMetrics().density);
+        LinearLayout panel = new LinearLayout(this);
+        panel.setOrientation(LinearLayout.VERTICAL);
+        panel.setPadding(pad, pad / 2, pad, pad / 2);
+        panel.setBackgroundColor(getColor(R.color.surface));
+
+        status = new TextView(this);
+        status.setTextColor(getColor(R.color.ink));
+        status.setTextSize(14);
+        status.setGravity(Gravity.CENTER_VERTICAL);
+        status.setPadding(0, 0, 0, pad / 2);
+        status.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_POLITE);
+        panel.addView(status, new LinearLayout.LayoutParams(-1, -2));
+
+        LinearLayout actions = new LinearLayout(this);
+        actions.setOrientation(LinearLayout.HORIZONTAL);
+        actions.setGravity(Gravity.CENTER_VERTICAL);
+        start = button(R.string.start_typing);
+        pause = button(R.string.pause);
+        stop = button(R.string.stop);
+        Button picker = button(R.string.keyboard_picker);
+        actions.addView(start, weight());
+        actions.addView(pause, weight());
+        actions.addView(stop, weight());
+        actions.addView(picker, weight());
+        panel.addView(actions, new LinearLayout.LayoutParams(-1, -2));
+
+        start.setOnClickListener(v -> begin());
+        pause.setOnClickListener(v -> togglePause());
+        stop.setOnClickListener(v -> stopSession());
+        picker.setOnClickListener(v -> {
+            if (session != null) stopSession();
+            ((InputMethodManager) getSystemService(INPUT_METHOD_SERVICE)).showInputMethodPicker();
+        });
+        refreshDraft();
+        return panel;
+    }
+
+    private LinearLayout.LayoutParams weight() {
+        LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(0, -2, 1);
+        params.setMargins(3, 0, 3, 0);
+        return params;
+    }
+
+    private Button button(int text) {
+        Button button = new Button(this);
+        button.setText(text);
+        button.setAllCaps(false);
+        button.setMinHeight(Math.round(44 * getResources().getDisplayMetrics().density));
+        return button;
+    }
+
+    private void refreshDraft() {
+        String next = getSharedPreferences("keyboard", MODE_PRIVATE).getString("draft", "");
+        int rate = getSharedPreferences("keyboard", MODE_PRIVATE).getInt("speed", 6);
+        if (session == null) {
+            stagedText = next == null ? "" : next;
+            stagedSpeed = Math.max(1, Math.min(TypingSession.MAX_SPEED, rate));
+            android.content.SharedPreferences staged = getSharedPreferences("keyboard", MODE_PRIVATE);
+            stagedLab = staged.getBoolean("labMode", false);
+            if (stagedLab) {
+                stagedLabSeed = staged.getLong("labSeed", Long.MIN_VALUE);
+                stagedLabEstimateMs = staged.getLong("labEstimateMs", -1);
+                if (stagedLabSeed == Long.MIN_VALUE || stagedLabEstimateMs < 0) {
+                    stagedLabSeed = new Random().nextLong();
+                    stagedLabEstimateMs = HumanTyper.randomProfile(stagedLabSeed).estimateMs(stagedText);
+                    staged.edit().putLong("labSeed", stagedLabSeed)
+                            .putLong("labEstimateMs", stagedLabEstimateMs).apply();
+                }
+            }
+            if (status != null) {
+                if (stagedText.isEmpty()) status.setText(R.string.ime_no_draft);
+                else if (stagedLab) status.setText(getString(R.string.lab_ready, stagedText.length(),
+                        estimateLabel(stagedLabEstimateMs)));
+                else status.setText(getString(R.string.ime_ready, stagedText.length(), stagedSpeed));
+                start.setText(stagedLab ? R.string.lab_start : R.string.start_typing);
+                start.setEnabled(!stagedText.isEmpty());
+                pause.setEnabled(false);
+                stop.setEnabled(false);
+            }
+        }
+    }
+
+    private void begin() {
+        if (session != null) return;
+        refreshDraft();
+        if (stagedText.isEmpty()) {
+            setStatus(R.string.ime_no_draft);
+            return;
+        }
+        EditorInfo editor = getCurrentInputEditorInfo();
+        if (editor == null || (editor.inputType & InputType.TYPE_MASK_CLASS) == InputType.TYPE_NULL) {
+            setStatus(R.string.ime_no_text_field);
+            return;
+        }
+        int variation = editor.inputType & InputType.TYPE_MASK_VARIATION;
+        if (((editor.inputType & InputType.TYPE_MASK_CLASS) == InputType.TYPE_CLASS_TEXT
+                && (variation == InputType.TYPE_TEXT_VARIATION_PASSWORD
+                || variation == InputType.TYPE_TEXT_VARIATION_VISIBLE_PASSWORD
+                || variation == InputType.TYPE_TEXT_VARIATION_WEB_PASSWORD))
+                || ((editor.inputType & InputType.TYPE_MASK_CLASS) == InputType.TYPE_CLASS_NUMBER
+                && variation == InputType.TYPE_NUMBER_VARIATION_PASSWORD)) {
+            setStatus(R.string.ime_password_blocked);
+            return;
+        }
+        InputConnection connection = getCurrentInputConnection();
+        if (connection == null) {
+            setStatus(R.string.ime_no_text_field);
+            return;
+        }
+
+        final TypingSession[] holder = new TypingSession[1];
+        try {
+            activeConnection = connection;
+            activeEditor = editor;
+            if (stagedLab) {
+                HumanTyper profile = HumanTyper.randomProfile(stagedLabSeed);
+                holder[0] = new TypingSession(stagedText, profile,
+                        step -> {
+                            InputConnection current = activeConnection;
+                            return current != null && sendLabStep(current, step);
+                        },
+                        job -> main.post(() -> showProgress(job)));
+            } else {
+                holder[0] = new TypingSession(stagedText, stagedSpeed,
+                        character -> {
+                            InputConnection current = activeConnection;
+                            return current != null && sendCharacter(current, character);
+                        }, job -> main.post(() -> showProgress(job)));
+            }
+        } catch (IllegalArgumentException rejected) {
+            setStatus(R.string.ime_invalid_draft);
+            return;
+        }
+        session = holder[0];
+        if (stagedLab) logFileName = "keyloom-lab-ground-truth-" + System.currentTimeMillis() + ".csv";
+        start.setEnabled(false);
+        pause.setEnabled(false);
+        pause.setText(R.string.pause);
+        stop.setEnabled(true);
+        setStatus(stagedLab ? getString(R.string.lab_countdown, session.seconds(),
+                estimateLabel(session.plannedDurationMs()))
+                : getString(R.string.ime_countdown, session.seconds()));
+        new Thread(session, stagedLab ? "Keyloom lab demo" : "Keyloom input").start();
+    }
+
+    private boolean sendLabStep(InputConnection connection, HumanTyper.Step step) {
+        if (step.type == HumanTyper.CHAR) return sendCharacter(connection, step.ch);
+        if (step.type == HumanTyper.BACKSPACE) {
+            // Prefer the standard IME deletion operation; some remote-keyboard fields need key events.
+            return connection.deleteSurroundingText(1, 0)
+                    || (connection.sendKeyEvent(new KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_DEL))
+                    && connection.sendKeyEvent(new KeyEvent(KeyEvent.ACTION_UP, KeyEvent.KEYCODE_DEL)));
+        }
+        return true;
+    }
+
+    private boolean sendCharacter(InputConnection connection, char character) {
+        // Commit LF as text, matching the behavior of Gboard in multiline text fields.
+        return connection.commitText(String.valueOf(character), 1);
+    }
+
+    private void togglePause() {
+        TypingSession current = session;
+        if (current == null) return;
+        current.togglePause();
+        pause.setText(current.phase() == TypingSession.Phase.PAUSED ? R.string.resume : R.string.pause);
+        if (current.isLab()) setStatus(current.phase() == TypingSession.Phase.PAUSED
+                ? R.string.lab_paused : R.string.lab_typing);
+        else setStatus(current.phase() == TypingSession.Phase.PAUSED
+                ? R.string.ime_paused : R.string.ime_typing);
+    }
+
+    private void discardStagedDraft() {
+        getSharedPreferences("keyboard", MODE_PRIVATE).edit().remove("draft").remove("labMode")
+                .remove("labSeed").remove("labEstimateMs").apply();
+        stagedText = "";
+        stagedLab = false;
+        stagedLabSeed = 0;
+        stagedLabEstimateMs = 0;
+        activeConnection = null;
+        activeEditor = null;
+    }
+
+    private void stopSession() {
+        TypingSession current = session;
+        if (current == null) return;
+        current.stop();
+        activeConnection = null;
+        start.setEnabled(false);
+        pause.setEnabled(false);
+        stop.setEnabled(false);
+        setStatus(current.isLab() ? R.string.lab_stopping : R.string.ime_stopping);
+    }
+
+    private String saveLabLog(TypingSession job) {
+        if (!job.isLab()) return "";
+        if (logFileName == null) logFileName = "keyloom-lab-ground-truth-" + System.currentTimeMillis() + ".csv";
+        String name = logFileName;
+        try (FileOutputStream output = openFileOutput(name, MODE_PRIVATE)) {
+            output.write(job.labCsv().getBytes(StandardCharsets.UTF_8));
+            logFileName = name;
+            return name;
+        } catch (IOException failure) {
+            return null;
+        }
+    }
+
+    private void finishAndRelease() {
+        session = null;
+        discardStagedDraft();
+        start.setEnabled(false);
+        pause.setEnabled(false);
+        stop.setEnabled(false);
+    }
+
+    private void showProgress(TypingSession job) {
+        if (session != job || status == null) return;
+        TypingSession.Phase phase = job.phase();
+        if (phase == TypingSession.Phase.COMPLETE) {
+            if (job.isLab()) {
+                String log = saveLabLog(job);
+                finishAndRelease();
+                status.setText(log == null ? getString(R.string.lab_log_failed)
+                        : getString(R.string.lab_complete, log));
+            } else {
+                finishAndRelease();
+                status.setText(getString(R.string.ime_complete, job.sent()));
+            }
+            return;
+        }
+        if (phase == TypingSession.Phase.FAILED) {
+            if (job.isLab()) {
+                String log = saveLabLog(job);
+                finishAndRelease();
+                status.setText(log == null ? getString(R.string.lab_log_failed)
+                        : getString(R.string.lab_failed, log));
+            } else {
+                finishAndRelease();
+                status.setText(getString(R.string.ime_failed, job.sent()));
+            }
+            return;
+        }
+        if (phase == TypingSession.Phase.STOPPED) {
+            if (job.isLab()) {
+                String log = saveLabLog(job);
+                finishAndRelease();
+                status.setText(log == null ? getString(R.string.lab_log_failed)
+                        : getString(R.string.lab_stopped, log));
+            } else {
+                finishAndRelease();
+                status.setText(getString(R.string.ime_stopped, job.sent()));
+            }
+            return;
+        }
+        if (phase == TypingSession.Phase.COUNTDOWN) {
+            status.setText(job.isLab() ? getString(R.string.lab_countdown, job.seconds(),
+                    estimateLabel(job.plannedDurationMs()))
+                    : getString(R.string.ime_countdown, job.seconds()));
+        } else if (phase == TypingSession.Phase.PAUSED) {
+            status.setText(job.isLab() ? R.string.lab_paused : R.string.ime_paused);
+        } else if (job.isLab()) {
+            long remaining = job.waitRemainingMs();
+            if (remaining > 1000) {
+                int secondsLeft = (int) ((remaining + 999) / 1000);
+                status.setText(getString(R.string.lab_long_pause, secondsLeft / 60, secondsLeft % 60));
+            } else {
+                status.setText(getString(R.string.lab_progress, job.position(), job.total()));
+            }
+        } else {
+            status.setText(getString(R.string.ime_progress, job.sent(), job.text().length(), job.speed));
+        }
+        pause.setText(phase == TypingSession.Phase.PAUSED ? R.string.resume : R.string.pause);
+        start.setEnabled(false);
+        pause.setEnabled(phase != TypingSession.Phase.COUNTDOWN);
+        stop.setEnabled(true);
+    }
+
+    private String estimateLabel(long millis) {
+        long minutes = Math.max(0, (millis + 59999) / 60000);
+        if (minutes < 60) return getString(R.string.lab_minutes, minutes);
+        return getString(R.string.lab_hours, minutes / 60, minutes % 60);
+    }
+
+    private void setStatus(int text) {
+        if (status != null) status.setText(text);
+    }
+
+    private void setStatus(String text) {
+        if (status != null) status.setText(text);
+    }
+
+    @Override public void onStartInput(EditorInfo attribute, boolean restarting) {
+        boolean sameFieldRestart = session != null && restarting && activeEditor != null
+                && attribute != null && activeEditor.fieldId == attribute.fieldId
+                && activeEditor.packageName != null
+                && activeEditor.packageName.equals(attribute.packageName);
+        if (session != null && !sameFieldRestart) stopSession();
+        super.onStartInput(attribute, restarting);
+        activeEditor = attribute;
+        if (session == null) activeConnection = getCurrentInputConnection();
+        if (session != null && sameFieldRestart) activeConnection = getCurrentInputConnection();
+    }
+
+    @Override public void onStartInputView(EditorInfo info, boolean restarting) {
+        super.onStartInputView(info, restarting);
+        refreshDraft();
+    }
+
+    @Override public void onFinishInputView(boolean finishingInput) {
+        if (session != null) stopSession();
+        super.onFinishInputView(finishingInput);
+    }
+
+    @Override public void onDestroy() {
+        if (session != null) {
+            session.stop();
+            activeConnection = null;
+            if (session.isLab()) saveLabLog(session);
+            discardStagedDraft();
+            session = null;
+        }
+        super.onDestroy();
+    }
+}
