@@ -5,7 +5,7 @@
     <string name="ime_settings_unavailable">Could not open Android keyboard settings. Open Settings and enable Keyloom under Languages and input.</string>
     <string name="prepare_title">Prepare draft for typing?</string>
     <string name="prepare_draft">Prepare draft</string>
-    <string name="prepare_body">%1$d characters · about %2$s\n\nFirst connect your Bluetooth Keyboard &amp; Mouse app to the PC. Open that app’s text-entry field, switch the phone’s keyboard to Keyloom, and tap Start. Make sure VS Code has a blank file focused on the PC.\n\nKeyloom can only enter text into the focused phone field. It cannot see which PC window is focused. Do not target a terminal or password field.</string>
+    <string name="prepare_body">%1$d characters · about %2$s\n\nFirst connect your Bluetooth Keyboard &amp; Mouse app to the PC. Open that app’s text-entry field, switch the phone’s keyboard to Keyloom, and tap Start. Make sure VS Code has a blank file focused on the PC and the English (US) layout selected. To prevent editor-added characters, turn off auto-indent, auto-closing brackets and quotes, format-on-type, and accepting suggestions on Enter in this workspace.\n\nKeyloom can only enter text into the focused phone field. It cannot see which PC window is focused. Do not target a terminal or password field.</string>
     <string name="draft_staged">Draft prepared. Open the Bluetooth keyboard app, focus its text field, switch to Keyloom, and tap Start.</string>
     <string name="ime_name">Keyloom</string>
     <string name="ime_no_draft">No prepared draft. Review code in Keyloom and tap Prepare first.</string>
