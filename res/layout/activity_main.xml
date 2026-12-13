@@ -164,6 +164,27 @@
                 android:layout_width="match_parent" android:layout_height="wrap_content"
                 android:paddingBottom="6dp" android:text="@string/lab_explanation"
                 android:visibility="gone" />
+            <CheckBox
+                android:id="@+id/lab_verbatim_only"
+                android:layout_width="match_parent" android:layout_height="wrap_content"
+                android:minHeight="48dp" android:paddingVertical="4dp"
+                android:text="@string/lab_verbatim_only" android:textColor="@color/ink"
+                android:visibility="gone" />
+            <LinearLayout
+                android:id="@+id/lab_pause_controls"
+                android:layout_width="match_parent" android:layout_height="wrap_content"
+                android:orientation="horizontal" android:gravity="center_vertical"
+                android:visibility="gone">
+                <TextView style="@style/Label" android:labelFor="@id/lab_pause_style"
+                    android:layout_width="wrap_content" android:layout_height="wrap_content"
+                    android:text="@string/lab_pause_label" />
+                <Spinner android:id="@+id/lab_pause_style"
+                    android:layout_width="0dp" android:layout_height="48dp" android:layout_weight="1"
+                    android:entries="@array/lab_pause_options" />
+            </LinearLayout>
+            <Button android:id="@+id/delete_lab_logs" style="@style/PlainAction"
+                android:layout_width="match_parent" android:layout_height="wrap_content"
+                android:text="@string/delete_lab_logs" android:visibility="gone" />
             <LinearLayout
                 android:id="@+id/speed_controls"
                 android:layout_width="match_parent" android:layout_height="wrap_content"

@@ -9,6 +9,9 @@ final class HumanTyper {
     static final int CHAR = 0;
     static final int BACKSPACE = 1;
     static final int PAUSE = 2;
+    static final int PAUSES_BALANCED = 0;
+    static final int PAUSES_SHORT = 1;
+    static final int PAUSES_NONE = 2;
 
     static final class Step {
         final int type;
@@ -30,22 +33,48 @@ final class HumanTyper {
     final long seed;
     final double baseCps;
     final double errorRate;
-    private final Random rnd;
+    final boolean typosEnabled;
+    final int pauseStyle;
+    private Random rnd;
     private double drift = 1.0;
     private int burstLeft;
+    private int plannedTypoEvents;
+    private int plannedCorrectedTypos;
+    private int plannedUncorrectedTypos;
+    private int plannedAutomaticPauses;
 
     HumanTyper(long seed, double baseCps, double errorRate) {
+        this(seed, baseCps, errorRate, true, PAUSES_BALANCED);
+    }
+
+    private HumanTyper(long seed, double baseCps, double errorRate, boolean typosEnabled, int pauseStyle) {
         this.seed = seed;
         this.baseCps = baseCps;
-        this.errorRate = errorRate;
+        this.typosEnabled = typosEnabled;
+        this.errorRate = typosEnabled ? errorRate : 0;
+        this.pauseStyle = validPauseStyle(pauseStyle) ? pauseStyle : PAUSES_BALANCED;
         rnd = new Random(seed);
     }
 
     static HumanTyper randomProfile(long seed) {
-        Random profile = new Random(seed ^ 0x5deece66dL);
-        return new HumanTyper(seed, 2.0 + profile.nextDouble() * 2.5,
-                0.01 + profile.nextDouble() * 0.03);
+        return randomProfile(seed, true, PAUSES_BALANCED);
     }
+
+    static HumanTyper randomProfile(long seed, boolean typosEnabled, int pauseStyle) {
+        Random profile = new Random(seed ^ 0x5deece66dL);
+        double errorRate = 0.01 + profile.nextDouble() * 0.03;
+        return new HumanTyper(seed, 2.0 + profile.nextDouble() * 2.5,
+                errorRate, typosEnabled, pauseStyle);
+    }
+
+    private static boolean validPauseStyle(int style) {
+        return style == PAUSES_BALANCED || style == PAUSES_SHORT || style == PAUSES_NONE;
+    }
+
+    int plannedTypoEvents() { return plannedTypoEvents; }
+    int plannedCorrectedTypos() { return plannedCorrectedTypos; }
+    int plannedUncorrectedTypos() { return plannedUncorrectedTypos; }
+    int plannedAutomaticPauses() { return plannedAutomaticPauses; }
 
     long estimateMs(String text) {
         long total = 0;
@@ -55,8 +84,13 @@ final class HumanTyper {
 
     List<Step> plan(String text) {
         List<Step> steps = new ArrayList<>();
+        rnd = new Random(seed);
         drift = 1.0;
         burstLeft = 0;
+        plannedTypoEvents = 0;
+        plannedCorrectedTypos = 0;
+        plannedUncorrectedTypos = 0;
+        plannedAutomaticPauses = 0;
         char previous = '\n';
         int lastTypo = -100;
         int sincePause = 0;
@@ -64,7 +98,7 @@ final class HumanTyper {
         int i = 0;
         while (i < text.length()) {
             char c = text.charAt(i);
-            if (isLetter(c) && i - lastTypo > 12 && rnd.nextDouble() < errorRate) {
+            if (typosEnabled && isLetter(c) && i - lastTypo > 12 && rnd.nextDouble() < errorRate) {
                 lastTypo = i;
                 int consumed = typo(text, i, previous, steps);
                 previous = text.charAt(Math.min(text.length() - 1, i + consumed - 1));
@@ -77,10 +111,13 @@ final class HumanTyper {
                 sincePause++;
             }
 
-            if (sincePause >= nextPauseAt) {
-                // Pause opportunities are spaced by substantial typing intervals, not every few lines.
-                if (rnd.nextDouble() < 0.50) {
+            boolean pauseOpportunity = sincePause >= nextPauseAt;
+            boolean forcedOpportunity = sincePause >= nextPauseAt + 300;
+            if (pauseOpportunity && (isStructuralBoundary(text, i) || forcedOpportunity)) {
+                // Prefer a code boundary, but never let a long line defer the next opportunity indefinitely.
+                if (pauseStyle != PAUSES_NONE && rnd.nextDouble() < 0.50) {
                     steps.add(new Step(PAUSE, '\0', pauseDurationMs(), false));
+                    plannedAutomaticPauses++;
                     burstLeft = 0;
                 }
                 sincePause = 0;
@@ -90,7 +127,21 @@ final class HumanTyper {
         return steps;
     }
 
+    private static boolean isStructuralBoundary(String text, int nextIndex) {
+        if (nextIndex <= 0) return false;
+        char previous = text.charAt(nextIndex - 1);
+        if (previous == '}' || previous == '{' || previous == ';') return true;
+        if (previous != '\n') return false;
+        if (nextIndex < text.length() && text.charAt(nextIndex) == '\n') return true;
+        int lineStart = text.lastIndexOf('\n', nextIndex - 2) + 1;
+        String completedLine = text.substring(lineStart, nextIndex - 1).trim();
+        return completedLine.endsWith(":") || completedLine.endsWith("{")
+                || completedLine.endsWith("}") || completedLine.startsWith("def ")
+                || completedLine.startsWith("class ") || completedLine.startsWith("function ");
+    }
+
     private int typo(String text, int index, char previous, List<Step> out) {
+        plannedTypoEvents++;
         char first = text.charAt(index);
         String correct = String.valueOf(first);
         String wrong;
@@ -111,7 +162,10 @@ final class HumanTyper {
         }
 
         boolean correctIt = rnd.nextDouble() < 0.65;
-        int lookCount = correctIt ? Math.min(rnd.nextInt(4), lineRemaining(text, index + consumed)) : 0;
+        if (correctIt) plannedCorrectedTypos++;
+        else plannedUncorrectedTypos++;
+        int lookCount = correctIt ? Math.min(2 + rnd.nextInt(4),
+                lineRemaining(text, index + consumed)) : 0;
         String look = text.substring(index + consumed, index + consumed + lookCount);
         char previousTyped = previous;
         String mistaken = wrong + look;
@@ -140,6 +194,11 @@ final class HumanTyper {
 
     private long pauseDurationMs() {
         int roll = rnd.nextInt(100);
+        if (pauseStyle == PAUSES_SHORT) {
+            if (roll < 70) return rnd.nextInt(3001);           // Common 0–3 s.
+            if (roll < 95) return 3000 + rnd.nextInt(5001);   // Sometimes 3–8 s.
+            return 8000 + rnd.nextInt(7001);                  // Rare 8–15 s.
+        }
         if (roll < 65) return rnd.nextInt(8001);               // Common brief pause: 0–8 s.
         if (roll < 90) return 8000 + rnd.nextInt(17001);      // Sometimes 8–25 s.
         if (roll < 98) return 25000 + rnd.nextInt(35001);     // Occasionally 25–60 s.
