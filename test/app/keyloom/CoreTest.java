@@ -114,8 +114,10 @@ public final class CoreTest {
     private static void pauseAndResume() throws Exception {
         for (boolean resume : new boolean[]{false, true}) {
             CountDownLatch paused = new CountDownLatch(1);
+            boolean[] pausedOnce = {false};
             TypingSession t = new TypingSession("abc", 6, c -> true, s -> {
-                if (s.sent() == 1 && s.phase() == TypingSession.Phase.TYPING) {
+                if (!pausedOnce[0] && s.sent() == 1 && s.phase() == TypingSession.Phase.TYPING) {
+                    pausedOnce[0] = true;
                     s.togglePause();
                     paused.countDown();
                 }
