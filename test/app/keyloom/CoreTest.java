@@ -93,7 +93,7 @@ public final class CoreTest {
             assert a.delayMs >= 0;
             if (a.type == HumanTyper.PAUSE) {
                 sawPause = true;
-                assert a.delayMs <= 120000;
+                assert a.delayMs <= 240000;
             }
             if (a.injected) sawInjected = true;
         }

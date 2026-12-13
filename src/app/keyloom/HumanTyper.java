@@ -43,7 +43,7 @@ final class HumanTyper {
 
     static HumanTyper randomProfile(long seed) {
         Random profile = new Random(seed ^ 0x5deece66dL);
-        return new HumanTyper(seed, 3.5 + profile.nextDouble() * 3.5,
+        return new HumanTyper(seed, 2.5 + profile.nextDouble() * 3.5,
                 0.01 + profile.nextDouble() * 0.03);
     }
 
@@ -74,7 +74,7 @@ final class HumanTyper {
             boolean linePause = previous == '\n' && rnd.nextDouble() < 0.10;
             boolean thoughtPause = sincePause >= nextPauseAt && rnd.nextDouble() < 0.12;
             if (linePause || thoughtPause) {
-                steps.add(new Step(PAUSE, '\0', rnd.nextInt(120001), false));
+                steps.add(new Step(PAUSE, '\0', rnd.nextInt(240001), false));
                 sincePause = 0;
                 nextPauseAt = 100 + rnd.nextInt(180);
             }

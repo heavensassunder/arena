@@ -49,9 +49,9 @@
     <string name="network_failure">Could not reach Gemini. Check your internet connection and try again.</string>
     <string name="invalid_response">Gemini returned an unreadable response. Your draft has not changed.</string>
     <string name="lab_mode">Lab Mode · synthetic demo (off by default)</string>
-    <string name="lab_explanation">DEMO ONLY: randomized pacing, pauses up to 2 minutes, and simulated typos. Uses your reviewed draft. A private local CSV includes that draft and the action log; ordinary mode stays accurate.</string>
+    <string name="lab_explanation">DEMO ONLY: randomized pacing, pauses up to 4 minutes, and simulated typos. Uses your reviewed draft. A private local CSV includes that draft and the action log; ordinary mode stays accurate.</string>
     <string name="lab_prepare_title">Prepare Lab Mode demo?</string>
-    <string name="lab_prepare_body">This explicitly labeled demo simulates typing from your reviewed draft, with occasional errors and randomized pauses up to two minutes. Use only in your own controlled test. The Bluetooth keyboard app route is unchanged; check PC focus before starting. A private local CSV will contain the reviewed draft and a timestamped action log.</string>
+    <string name="lab_prepare_body">This explicitly labeled demo simulates typing from your reviewed draft, with occasional errors and randomized pauses up to four minutes. Use only in your own controlled test. The Bluetooth keyboard app route is unchanged; check PC focus before starting. A private local CSV will contain the reviewed draft and a timestamped action log.</string>
     <string name="lab_prepare_button">Prepare LAB DEMO</string>
     <string name="lab_start">Start LAB DEMO in 3s</string>
     <string name="lab_ready">LAB MODE · %1$d characters · randomized demo profile</string>
