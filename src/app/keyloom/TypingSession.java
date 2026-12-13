@@ -22,7 +22,9 @@ final class TypingSession implements Runnable {
     private final List<HumanTyper.Step> labPlan;
     private final List<HumanTyper.Step> executed = new ArrayList<>();
     private final List<Long> eventTimes = new ArrayList<>();
+    private final List<Long> actualWaits = new ArrayList<>();
     private final List<Boolean> accepted = new ArrayList<>();
+    private final List<Boolean> skippedPauses = new ArrayList<>();
     private final HumanTyper humanTyper;
     private final Consumer<TypingSession> observer;
     private final Delay delay;
@@ -31,6 +33,9 @@ final class TypingSession implements Runnable {
     private volatile int sent;
     private volatile int position;
     private volatile long waitRemainingMs;
+    private volatile HumanTyper.Step currentStep;
+    private volatile boolean skipRequested;
+    private volatile boolean waitWasSkipped;
     private long startNanos;
 
     TypingSession(String text, int speed, Output output, Consumer<TypingSession> observer) {
@@ -88,6 +93,30 @@ final class TypingSession implements Runnable {
         for (HumanTyper.Step step : labPlan) total += step.delayMs;
         return total;
     }
+    long plannedRemainingMs() {
+        if (!isLab()) return Math.max(0, plannedDurationMs() - (long) sent * 1000 / speed);
+        long total = 0;
+        int from = position;
+        if (currentStep != null) {
+            total += waitRemainingMs;
+            from++;
+        }
+        for (int i = from; i < labPlan.size(); i++) total += labPlan.get(i).delayMs;
+        return total;
+    }
+    int plannedTypoEvents() { return isLab() ? humanTyper.plannedTypoEvents() : 0; }
+    int plannedCorrectedTypos() { return isLab() ? humanTyper.plannedCorrectedTypos() : 0; }
+    int plannedUncorrectedTypos() { return isLab() ? humanTyper.plannedUncorrectedTypos() : 0; }
+    boolean isAutomaticPauseActive() {
+        HumanTyper.Step step = currentStep;
+        return isLab() && step != null && step.type == HumanTyper.PAUSE && !step.injected
+                && waitRemainingMs > 0 && phase == Phase.TYPING;
+    }
+    boolean skipAutomaticPause() {
+        if (!isAutomaticPauseActive()) return false;
+        skipRequested = true;
+        return true;
+    }
     String text() { return text; }
     boolean isLab() { return humanTyper != null; }
 
@@ -116,11 +145,24 @@ final class TypingSession implements Runnable {
     private boolean waitFor(long millis, boolean pausable) throws InterruptedException {
         long remaining = Math.max(0, millis);
         waitRemainingMs = remaining;
+        waitWasSkipped = false;
         while (remaining > 0) {
             if (phase == Phase.STOPPED) return false;
+            if (pausable && skipRequested) {
+                skipRequested = false;
+                waitWasSkipped = true;
+                waitRemainingMs = 0;
+                return phase != Phase.STOPPED;
+            }
             if (pausable && !awaitTyping()) return false;
             int slice = (int) Math.min(1000, remaining);
             delay.sleep(slice);
+            if (pausable && skipRequested) {
+                skipRequested = false;
+                waitWasSkipped = true;
+                waitRemainingMs = 0;
+                return phase != Phase.STOPPED;
+            }
             if (phase == Phase.TYPING || !pausable) remaining -= slice;
             waitRemainingMs = remaining;
             observer.accept(this);
@@ -169,16 +211,28 @@ final class TypingSession implements Runnable {
     }
 
     private void runLab() throws InterruptedException {
-        for (position = 0; position < labPlan.size(); position++) {
-            HumanTyper.Step step = labPlan.get(position);
-            if (!waitFor(step.delayMs, true) || !awaitTyping()) return;
+        for (int i = 0; i < labPlan.size(); i++) {
+            position = i;
+            HumanTyper.Step step = labPlan.get(i);
+            currentStep = step;
+            long waitStarted = System.nanoTime();
+            if (!waitFor(step.delayMs, true) || !awaitTyping()) {
+                currentStep = null;
+                return;
+            }
+            long actualWait = Math.max(0, (System.nanoTime() - waitStarted) / 1_000_000L);
+            boolean wasSkipped = waitWasSkipped && step.type == HumanTyper.PAUSE && !step.injected;
             boolean actionAccepted = step.type == HumanTyper.PAUSE || labOutput.send(step);
             if (actionAccepted && step.type != HumanTyper.PAUSE) sent++;
             synchronized (this) {
                 executed.add(step);
                 eventTimes.add((System.nanoTime() - startNanos) / 1_000_000L);
+                actualWaits.add(actualWait);
                 accepted.add(actionAccepted);
+                skippedPauses.add(wasSkipped);
             }
+            currentStep = null;
+            position = i + 1;
             observer.accept(this);
             if (!actionAccepted) {
                 finish(Phase.FAILED);
@@ -186,6 +240,12 @@ final class TypingSession implements Runnable {
             }
         }
         finish(Phase.COMPLETE);
+    }
+
+    private static String pauseStyleName(int style) {
+        if (style == HumanTyper.PAUSES_SHORT) return "short";
+        if (style == HumanTyper.PAUSES_NONE) return "none";
+        return "balanced";
     }
 
     synchronized String labCsv() {
@@ -196,9 +256,15 @@ final class TypingSession implements Runnable {
                 .append(String.format(Locale.ROOT, "%.3f", humanTyper.baseCps))
                 .append(",error_rate=")
                 .append(String.format(Locale.ROOT, "%.4f", humanTyper.errorRate))
+                .append(",typos_enabled=").append(humanTyper.typosEnabled)
+                .append(",pause_style=").append(pauseStyleName(humanTyper.pauseStyle))
+                .append(",planned_typos=").append(humanTyper.plannedTypoEvents())
+                .append(",planned_corrected=").append(humanTyper.plannedCorrectedTypos())
+                .append(",planned_left=").append(humanTyper.plannedUncorrectedTypos())
+                .append(",planned_automatic_pauses=").append(humanTyper.plannedAutomaticPauses())
                 .append("\n# reviewed_text_base64=")
                 .append(Base64.getEncoder().withoutPadding().encodeToString(text.getBytes(StandardCharsets.UTF_8)))
-                .append("\nt_ms,type,char_code,injected,planned_delay_ms,accepted\n");
+                .append("\nt_ms,type,char_code,injected,planned_delay_ms,actual_wait_ms,accepted,pause_skipped\n");
         for (int i = 0; i < executed.size(); i++) {
             HumanTyper.Step step = executed.get(i);
             csv.append(eventTimes.get(i)).append(',');
@@ -206,7 +272,8 @@ final class TypingSession implements Runnable {
             else if (step.type == HumanTyper.BACKSPACE) csv.append("BS,8,");
             else csv.append("CH,").append((int) step.ch).append(',');
             csv.append(step.injected ? 1 : 0).append(',').append(step.delayMs).append(',')
-                    .append(accepted.get(i) ? 1 : 0).append('\n');
+                    .append(actualWaits.get(i)).append(',').append(accepted.get(i) ? 1 : 0).append(',')
+                    .append(skippedPauses.get(i) ? 1 : 0).append('\n');
         }
         return csv.toString();
     }

@@ -20,6 +20,7 @@ import android.widget.TextView;
 
 import org.json.JSONException;
 
+import java.io.File;
 import java.io.IOException;
 import java.security.GeneralSecurityException;
 import java.util.Locale;
@@ -41,6 +42,9 @@ public final class MainActivity extends Activity {
     private SeekBar speed;
     private Button type;
     private CheckBox labMode;
+    private CheckBox labVerbatimOnly;
+    private Spinner labPauseStyle;
+    private Button deleteLabLogs;
 
     @Override protected void onCreate(Bundle state) {
         super.onCreate(state);
@@ -70,15 +74,34 @@ public final class MainActivity extends Activity {
         speed = findViewById(R.id.speed);
         type = findViewById(R.id.type);
         labMode = findViewById(R.id.lab_mode);
+        labVerbatimOnly = findViewById(R.id.lab_verbatim_only);
+        labPauseStyle = findViewById(R.id.lab_pause_style);
+        deleteLabLogs = findViewById(R.id.delete_lab_logs);
         labMode.setChecked(getPreferences(MODE_PRIVATE).getBoolean("labMode", false));
+        labVerbatimOnly.setChecked(getPreferences(MODE_PRIVATE).getBoolean("labVerbatimOnly", false));
+        ArrayAdapter<CharSequence> pauseAdapter = ArrayAdapter.createFromResource(this,
+                R.array.lab_pause_options, android.R.layout.simple_spinner_item);
+        pauseAdapter.setDropDownViewResource(android.R.layout.simple_spinner_dropdown_item);
+        labPauseStyle.setAdapter(pauseAdapter);
+        labPauseStyle.setSelection(getPreferences(MODE_PRIVATE).getInt("labPauseStyle",
+                HumanTyper.PAUSES_BALANCED));
+        labPauseStyle.setOnItemSelectedListener(new android.widget.AdapterView.OnItemSelectedListener() {
+            @Override public void onItemSelected(android.widget.AdapterView<?> parent, View view,
+                                                 int position, long id) {
+                getPreferences(MODE_PRIVATE).edit().putInt("labPauseStyle", position).apply();
+            }
+            @Override public void onNothingSelected(android.widget.AdapterView<?> parent) {}
+        });
+        labVerbatimOnly.setOnCheckedChangeListener((button, checked) ->
+                getPreferences(MODE_PRIVATE).edit().putBoolean("labVerbatimOnly", checked).apply());
         labMode.setOnCheckedChangeListener((button, checked) -> {
             getPreferences(MODE_PRIVATE).edit().putBoolean("labMode", checked).apply();
-            findViewById(R.id.lab_explanation).setVisibility(checked ? View.VISIBLE : View.GONE);
-            findViewById(R.id.speed_controls).setVisibility(checked ? View.GONE : View.VISIBLE);
+            updateLabOptionsVisibility();
             updateSpeed();
         });
-        findViewById(R.id.lab_explanation).setVisibility(labMode.isChecked() ? View.VISIBLE : View.GONE);
-        findViewById(R.id.speed_controls).setVisibility(labMode.isChecked() ? View.GONE : View.VISIBLE);
+        deleteLabLogs.setOnClickListener(v -> confirmDeleteLabLogs());
+        updateLabOptionsVisibility();
+        updateLabLogButton();
         vault = new KeyVault(this);
         geminiDraft = state != null && state.getBoolean("geminiDraft");
         connect.setText(R.string.keyboard_setup);
@@ -146,6 +169,43 @@ public final class MainActivity extends Activity {
     private void showActiveKey() {
         int slot = vault.active();
         keys.setText(vault.has(slot) ? getString(R.string.active_key, slot + 1) : getString(R.string.add_key));
+    }
+
+    private void updateLabOptionsVisibility() {
+        boolean enabled = labMode.isChecked();
+        findViewById(R.id.lab_explanation).setVisibility(enabled ? View.VISIBLE : View.GONE);
+        labVerbatimOnly.setVisibility(enabled ? View.VISIBLE : View.GONE);
+        findViewById(R.id.lab_pause_controls).setVisibility(enabled ? View.VISIBLE : View.GONE);
+        findViewById(R.id.speed_controls).setVisibility(enabled ? View.GONE : View.VISIBLE);
+    }
+
+    private File[] labLogFiles() {
+        File[] files = getFilesDir().listFiles((directory, name) ->
+                name.startsWith("keyloom-lab-ground-truth-") && name.endsWith(".csv"));
+        return files == null ? new File[0] : files;
+    }
+
+    private void updateLabLogButton() {
+        if (deleteLabLogs != null) deleteLabLogs.setVisibility(
+                labLogFiles().length == 0 ? View.GONE : View.VISIBLE);
+    }
+
+    private void confirmDeleteLabLogs() {
+        File[] files = labLogFiles();
+        if (files.length == 0) {
+            updateLabLogButton();
+            return;
+        }
+        new AlertDialog.Builder(this).setTitle(R.string.delete_lab_logs)
+                .setMessage(getString(R.string.delete_lab_logs_confirm, files.length))
+                .setNegativeButton(R.string.cancel, null)
+                .setPositiveButton(R.string.delete_lab_logs, (dialog, which) -> {
+                    int deleted = 0;
+                    for (File file : files) if (file.delete()) deleted++;
+                    updateLabLogButton();
+                    if (deleted == files.length) message(getString(R.string.lab_logs_deleted, deleted), false);
+                    else message(getString(R.string.lab_logs_delete_failed), true);
+                }).show();
     }
 
     private void generateOrCancel() {
@@ -281,17 +341,33 @@ public final class MainActivity extends Activity {
             return;
         }
         int rate = speed.getProgress();
-        boolean lab = labMode.isChecked();
+        final boolean lab = labMode.isChecked();
+        final boolean simulateTypos = !labVerbatimOnly.isChecked();
+        final int pauseStyle = labPauseStyle.getSelectedItemPosition();
+        final long seed = lab ? new Random().nextLong() : 0;
+        final HumanTyper preview = lab ? HumanTyper.randomProfile(seed, simulateTypos, pauseStyle) : null;
+        final long labEstimate = lab ? preview.estimateMs(text) : 0;
+        final int typoEvents = lab ? preview.plannedTypoEvents() : 0;
+        final int correctedTypos = lab ? preview.plannedCorrectedTypos() : 0;
+        final int uncorrectedTypos = lab ? preview.plannedUncorrectedTypos() : 0;
+        final int automaticPauses = lab ? preview.plannedAutomaticPauses() : 0;
+        String confirmationMessage = lab
+                ? getString(R.string.lab_prepare_body, durationLabel(labEstimate), automaticPauses,
+                        typoEvents, correctedTypos, uncorrectedTypos,
+                        getString(simulateTypos ? R.string.lab_preview_typos : R.string.lab_preview_verbatim))
+                : getString(R.string.prepare_body, text.length(), duration(text.length(), rate));
         AlertDialog.Builder confirmation = new AlertDialog.Builder(this)
                 .setTitle(lab ? R.string.lab_prepare_title : R.string.prepare_title)
-                .setMessage(lab ? getString(R.string.lab_prepare_body)
-                        : getString(R.string.prepare_body, text.length(), duration(text.length(), rate)))
+                .setMessage(confirmationMessage)
                 .setNegativeButton(R.string.cancel, null)
                 .setNeutralButton(R.string.keyboard_setup, (dialog, which) -> {
-                    stage(text, rate, lab);
+                    stage(text, rate, lab, seed, labEstimate, pauseStyle, simulateTypos,
+                            typoEvents, correctedTypos, uncorrectedTypos, automaticPauses);
                     openInputSettings();
                 })
-                .setPositiveButton(R.string.prepare_draft, (dialog, which) -> stage(text, rate, lab));
+                .setPositiveButton(R.string.prepare_draft, (dialog, which) ->
+                        stage(text, rate, lab, seed, labEstimate, pauseStyle, simulateTypos,
+                                typoEvents, correctedTypos, uncorrectedTypos, automaticPauses));
         confirmation.show();
     }
 
@@ -306,18 +382,28 @@ public final class MainActivity extends Activity {
         super.onSaveInstanceState(out);
     }
 
-    private void stage(String text, int rate, boolean lab) {
+    private void stage(String text, int rate, boolean lab, long seed, long estimate, int pauseStyle,
+                       boolean typosEnabled, int typoEvents, int corrected, int uncorrected, int autoPauses) {
         android.content.SharedPreferences.Editor staged = getSharedPreferences("keyboard", MODE_PRIVATE).edit()
                 .putString("draft", text).putInt("speed", rate).putBoolean("labMode", lab);
         if (lab) {
-            long seed = new Random().nextLong();
-            long estimate = HumanTyper.randomProfile(seed).estimateMs(text);
-            staged.putLong("labSeed", seed).putLong("labEstimateMs", estimate);
+            staged.putLong("labSeed", seed).putLong("labEstimateMs", estimate)
+                    .putBoolean("labTyposEnabled", typosEnabled).putInt("labPauseStyle", pauseStyle)
+                    .putInt("labTypoEvents", typoEvents).putInt("labCorrectedTypos", corrected)
+                    .putInt("labUncorrectedTypos", uncorrected).putInt("labAutoPauses", autoPauses);
         } else {
-            staged.remove("labSeed").remove("labEstimateMs");
+            staged.remove("labSeed").remove("labEstimateMs").remove("labTyposEnabled")
+                    .remove("labPauseStyle").remove("labTypoEvents").remove("labCorrectedTypos")
+                    .remove("labUncorrectedTypos").remove("labAutoPauses");
         }
         staged.apply();
         message(getString(R.string.draft_staged), false);
+    }
+
+    private String durationLabel(long millis) {
+        long minutes = Math.max(0, (millis + 59999) / 60000);
+        if (minutes < 60) return getString(R.string.lab_minutes, minutes);
+        return getString(R.string.lab_hours, minutes / 60, minutes % 60);
     }
 
     private static String duration(int characters, int rate) {
@@ -328,6 +414,7 @@ public final class MainActivity extends Activity {
     @Override protected void onResume() {
         super.onResume();
         showActiveKey();
+        updateLabLogButton();
     }
 
     @Override protected void onDestroy() {

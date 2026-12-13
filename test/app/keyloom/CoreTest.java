@@ -15,7 +15,8 @@ public final class CoreTest {
         stopAndFailure();
         pauseAndResume();
         labPlanAndLog();
-        System.out.println("Passed: draft preflight, ordinary typing, stop/failure/pause, and Lab Mode plan/log");
+        labControlsAndSkip();
+        System.out.println("Passed: draft preflight, ordinary typing, stop/failure/pause, and Lab Mode controls/plan/log");
     }
 
     private static void drafts() {
@@ -129,8 +130,50 @@ public final class CoreTest {
         String log = session.labCsv();
         assert log.contains("# synthetic_keyloom_demo,seed=123456789");
         assert log.contains("# reviewed_text_base64=");
-        assert log.contains("t_ms,type,char_code,injected,planned_delay_ms,accepted");
+        assert log.contains("t_ms,type,char_code,injected,planned_delay_ms,actual_wait_ms,accepted,pause_skipped");
         assert log.contains("PAUSE,") && log.contains(",1,");
+    }
+
+    private static void labControlsAndSkip() {
+        StringBuilder source = new StringBuilder();
+        for (int i = 0; i < 500; i++) source.append("int value = 42; // test\n");
+        String text = source.toString().trim();
+
+        HumanTyper verbatim = HumanTyper.randomProfile(991L, false, HumanTyper.PAUSES_NONE);
+        List<HumanTyper.Step> firstPlan = verbatim.plan(text);
+        List<HumanTyper.Step> repeatedPlan = verbatim.plan(text);
+        assert firstPlan.size() == repeatedPlan.size();
+        for (int i = 0; i < firstPlan.size(); i++) {
+            HumanTyper.Step a = firstPlan.get(i), b = repeatedPlan.get(i);
+            assert a.type == b.type && a.ch == b.ch && a.delayMs == b.delayMs && a.injected == b.injected;
+            assert a.type != HumanTyper.PAUSE;
+            assert !a.injected;
+        }
+        assert verbatim.plannedTypoEvents() == 0;
+        assert verbatim.plannedAutomaticPauses() == 0;
+
+        HumanTyper shortBreaks = HumanTyper.randomProfile(123456789L, false, HumanTyper.PAUSES_SHORT);
+        List<HumanTyper.Step> shortPlan = shortBreaks.plan(text);
+        int pauses = 0;
+        for (HumanTyper.Step step : shortPlan) {
+            if (step.type == HumanTyper.PAUSE && !step.injected) {
+                pauses++;
+                assert step.delayMs <= 15000;
+            }
+        }
+        assert pauses > 0 && pauses == shortBreaks.plannedAutomaticPauses();
+
+        TypingSession[] session = new TypingSession[1];
+        boolean[] skipped = {false};
+        session[0] = new TypingSession(text, HumanTyper.randomProfile(123456789L),
+                step -> true, job -> {
+                    if (!skipped[0] && job.isAutomaticPauseActive())
+                        skipped[0] = job.skipAutomaticPause();
+                }, millis -> {});
+        session[0].run();
+        assert skipped[0] && session[0].phase() == TypingSession.Phase.COMPLETE;
+        assert session[0].labCsv().contains("actual_wait_ms,accepted,pause_skipped");
+        assert session[0].labCsv().contains(",1\n");
     }
 
     private static void pauseAndResume() throws Exception {

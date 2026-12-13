@@ -3,6 +3,7 @@ package app.keyloom;
 import android.inputmethodservice.InputMethodService;
 import android.os.Handler;
 import android.os.Looper;
+import android.os.SystemClock;
 import android.text.InputType;
 import android.view.Gravity;
 import android.view.KeyEvent;
@@ -26,6 +27,8 @@ public final class KeyloomIme extends InputMethodService {
     private Button start;
     private Button pause;
     private Button stop;
+    private Button skipPause;
+    private LinearLayout skipPauseRow;
     private TypingSession session;
     private volatile InputConnection activeConnection;
     private EditorInfo activeEditor;
@@ -34,6 +37,13 @@ public final class KeyloomIme extends InputMethodService {
     private boolean stagedLab;
     private long stagedLabSeed;
     private long stagedLabEstimateMs;
+    private boolean stagedLabTyposEnabled = true;
+    private int stagedLabPauseStyle = HumanTyper.PAUSES_BALANCED;
+    private int stagedLabTypoEvents;
+    private int stagedLabCorrectedTypos;
+    private int stagedLabUncorrectedTypos;
+    private int stagedLabAutoPauses;
+    private long lastProgressUpdateMs;
     private String logFileName;
 
     @Override public View onCreateInputView() {
@@ -64,9 +74,21 @@ public final class KeyloomIme extends InputMethodService {
         actions.addView(picker, weight());
         panel.addView(actions, new LinearLayout.LayoutParams(-1, -2));
 
+        skipPauseRow = new LinearLayout(this);
+        skipPauseRow.setOrientation(LinearLayout.HORIZONTAL);
+        skipPauseRow.setVisibility(View.GONE);
+        skipPause = button(R.string.skip_pause);
+        skipPause.setContentDescription(getString(R.string.skip_pause_description));
+        skipPauseRow.addView(skipPause, new LinearLayout.LayoutParams(-1, -2));
+        panel.addView(skipPauseRow, new LinearLayout.LayoutParams(-1, -2));
+
         start.setOnClickListener(v -> begin());
         pause.setOnClickListener(v -> togglePause());
         stop.setOnClickListener(v -> stopSession());
+        skipPause.setOnClickListener(v -> {
+            TypingSession current = session;
+            if (current != null && current.skipAutomaticPause()) skipPause.setEnabled(false);
+        });
         picker.setOnClickListener(v -> {
             if (session != null) stopSession();
             ((InputMethodManager) getSystemService(INPUT_METHOD_SERVICE)).showInputMethodPicker();
@@ -100,22 +122,42 @@ public final class KeyloomIme extends InputMethodService {
             if (stagedLab) {
                 stagedLabSeed = staged.getLong("labSeed", Long.MIN_VALUE);
                 stagedLabEstimateMs = staged.getLong("labEstimateMs", -1);
-                if (stagedLabSeed == Long.MIN_VALUE || stagedLabEstimateMs < 0) {
+                stagedLabTyposEnabled = staged.getBoolean("labTyposEnabled", true);
+                stagedLabPauseStyle = staged.getInt("labPauseStyle", HumanTyper.PAUSES_BALANCED);
+                stagedLabTypoEvents = staged.getInt("labTypoEvents", -1);
+                stagedLabCorrectedTypos = staged.getInt("labCorrectedTypos", -1);
+                stagedLabUncorrectedTypos = staged.getInt("labUncorrectedTypos", -1);
+                stagedLabAutoPauses = staged.getInt("labAutoPauses", -1);
+                if (stagedLabSeed == Long.MIN_VALUE || stagedLabEstimateMs < 0
+                        || stagedLabTypoEvents < 0 || stagedLabAutoPauses < 0) {
                     stagedLabSeed = new Random().nextLong();
-                    stagedLabEstimateMs = HumanTyper.randomProfile(stagedLabSeed).estimateMs(stagedText);
+                    HumanTyper profile = HumanTyper.randomProfile(stagedLabSeed,
+                            stagedLabTyposEnabled, stagedLabPauseStyle);
+                    stagedLabEstimateMs = profile.estimateMs(stagedText);
+                    stagedLabTypoEvents = profile.plannedTypoEvents();
+                    stagedLabCorrectedTypos = profile.plannedCorrectedTypos();
+                    stagedLabUncorrectedTypos = profile.plannedUncorrectedTypos();
+                    stagedLabAutoPauses = profile.plannedAutomaticPauses();
                     staged.edit().putLong("labSeed", stagedLabSeed)
-                            .putLong("labEstimateMs", stagedLabEstimateMs).apply();
+                            .putLong("labEstimateMs", stagedLabEstimateMs)
+                            .putInt("labTypoEvents", stagedLabTypoEvents)
+                            .putInt("labCorrectedTypos", stagedLabCorrectedTypos)
+                            .putInt("labUncorrectedTypos", stagedLabUncorrectedTypos)
+                            .putInt("labAutoPauses", stagedLabAutoPauses).apply();
                 }
             }
             if (status != null) {
                 if (stagedText.isEmpty()) status.setText(R.string.ime_no_draft);
                 else if (stagedLab) status.setText(getString(R.string.lab_ready, stagedText.length(),
-                        estimateLabel(stagedLabEstimateMs)));
+                        estimateLabel(stagedLabEstimateMs), stagedLabTypoEvents,
+                        stagedLabCorrectedTypos, stagedLabUncorrectedTypos));
                 else status.setText(getString(R.string.ime_ready, stagedText.length(), stagedSpeed));
                 start.setText(stagedLab ? R.string.lab_start : R.string.start_typing);
                 start.setEnabled(!stagedText.isEmpty());
                 pause.setEnabled(false);
                 stop.setEnabled(false);
+                skipPauseRow.setVisibility(View.GONE);
+                skipPause.setEnabled(false);
             }
         }
     }
@@ -153,7 +195,8 @@ public final class KeyloomIme extends InputMethodService {
             activeConnection = connection;
             activeEditor = editor;
             if (stagedLab) {
-                HumanTyper profile = HumanTyper.randomProfile(stagedLabSeed);
+                HumanTyper profile = HumanTyper.randomProfile(stagedLabSeed,
+                        stagedLabTyposEnabled, stagedLabPauseStyle);
                 holder[0] = new TypingSession(stagedText, profile,
                         step -> {
                             InputConnection current = activeConnection;
@@ -172,6 +215,9 @@ public final class KeyloomIme extends InputMethodService {
             return;
         }
         session = holder[0];
+        lastProgressUpdateMs = 0;
+        skipPauseRow.setVisibility(View.GONE);
+        skipPause.setEnabled(false);
         if (stagedLab) logFileName = "keyloom-lab-ground-truth-" + System.currentTimeMillis() + ".csv";
         start.setEnabled(false);
         pause.setEnabled(false);
@@ -208,11 +254,14 @@ public final class KeyloomIme extends InputMethodService {
                 ? R.string.lab_paused : R.string.lab_typing);
         else setStatus(current.phase() == TypingSession.Phase.PAUSED
                 ? R.string.ime_paused : R.string.ime_typing);
+        updateSkipPauseControl(current);
     }
 
     private void discardStagedDraft() {
         getSharedPreferences("keyboard", MODE_PRIVATE).edit().remove("draft").remove("labMode")
-                .remove("labSeed").remove("labEstimateMs").apply();
+                .remove("labSeed").remove("labEstimateMs").remove("labTyposEnabled")
+                .remove("labPauseStyle").remove("labTypoEvents").remove("labCorrectedTypos")
+                .remove("labUncorrectedTypos").remove("labAutoPauses").apply();
         stagedText = "";
         stagedLab = false;
         stagedLabSeed = 0;
@@ -229,6 +278,8 @@ public final class KeyloomIme extends InputMethodService {
         start.setEnabled(false);
         pause.setEnabled(false);
         stop.setEnabled(false);
+        skipPauseRow.setVisibility(View.GONE);
+        skipPause.setEnabled(false);
         setStatus(current.isLab() ? R.string.lab_stopping : R.string.ime_stopping);
     }
 
@@ -251,6 +302,14 @@ public final class KeyloomIme extends InputMethodService {
         start.setEnabled(false);
         pause.setEnabled(false);
         stop.setEnabled(false);
+        skipPauseRow.setVisibility(View.GONE);
+        skipPause.setEnabled(false);
+    }
+
+    private void updateSkipPauseControl(TypingSession job) {
+        boolean active = job != null && job.isAutomaticPauseActive();
+        skipPauseRow.setVisibility(active ? View.VISIBLE : View.GONE);
+        skipPause.setEnabled(active);
     }
 
     private void showProgress(TypingSession job) {
@@ -299,12 +358,11 @@ public final class KeyloomIme extends InputMethodService {
         } else if (phase == TypingSession.Phase.PAUSED) {
             status.setText(job.isLab() ? R.string.lab_paused : R.string.ime_paused);
         } else if (job.isLab()) {
-            long remaining = job.waitRemainingMs();
-            if (remaining > 1000) {
-                int secondsLeft = (int) ((remaining + 999) / 1000);
-                status.setText(getString(R.string.lab_long_pause, secondsLeft / 60, secondsLeft % 60));
-            } else {
-                status.setText(getString(R.string.lab_progress, job.position(), job.total()));
+            long now = SystemClock.elapsedRealtime();
+            if (now - lastProgressUpdateMs >= 2000) {
+                lastProgressUpdateMs = now;
+                status.setText(getString(R.string.lab_progress, job.position(), job.total(),
+                        estimateLabel(job.plannedRemainingMs())));
             }
         } else {
             status.setText(getString(R.string.ime_progress, job.sent(), job.text().length(), job.speed));
@@ -313,6 +371,7 @@ public final class KeyloomIme extends InputMethodService {
         start.setEnabled(false);
         pause.setEnabled(phase != TypingSession.Phase.COUNTDOWN);
         stop.setEnabled(true);
+        updateSkipPauseControl(job);
     }
 
     private String estimateLabel(long millis) {

@@ -59,18 +59,33 @@
     <string name="network_failure">Could not reach Gemini. Check your internet connection and try again.</string>
     <string name="invalid_response">Gemini returned an unreadable response. Your draft has not changed.</string>
     <string name="lab_mode">Lab Mode · synthetic demo (off by default)</string>
-    <string name="lab_explanation">DEMO ONLY: slower randomized pacing, occasional pauses up to 2 minutes, and simulated typos. Pauses are spaced farther apart and usually brief. Uses your reviewed draft. The keyboard estimates this run from its generated plan; manual pauses and device/app overhead add time. A private CSV includes the draft and action log. Ordinary mode stays accurate.</string>
-    <string name="lab_prepare_title">Prepare Lab Mode demo?</string>
-    <string name="lab_prepare_body">This explicitly labeled demo simulates typing from your reviewed draft, with occasional errors and spaced, usually brief pauses up to two minutes. Use only in your own controlled test. The Bluetooth keyboard app route is unchanged; check PC focus before starting. A private local CSV will contain the reviewed draft and a timestamped action log.</string>
+    <string name="lab_explanation">DEMO ONLY: slower randomized pacing, occasional pauses up to 2 minutes, and simulated typos. The estimate includes this plan’s random pauses; manual pauses and device/app overhead add time. You can preview planned edits, choose short/balanced/no automatic pauses, and skip an active pause. A private CSV includes the draft and action log. Ordinary mode stays accurate.</string>
+    <string name="lab_verbatim_only">Verbatim-only · no simulated typos or corrections</string>
+    <string name="lab_pause_label">Automatic pauses</string>
+    <string-array name="lab_pause_options">
+        <item>Balanced · usually brief, rare pauses up to 2 min</item>
+        <item>Short breaks · maximum 15 sec</item>
+        <item>No automatic thinking pauses</item>
+    </string-array>
+    <string name="lab_prepare_title">Review Lab Mode plan?</string>
+    <string name="lab_prepare_body">This demo plan estimates %1$s active time and includes %2$d automatic pauses. Planned typo events: %3$d (%4$d corrected, %5$d left in place). %6$s\n\nThe preview describes planned actions; Keyloom cannot verify what the PC receives. Use only in your own controlled test and confirm PC focus. The private local CSV will contain the reviewed draft and timestamped actions.</string>
+    <string name="lab_preview_verbatim">Verbatim-only is on: no simulated typo or correction actions are planned.</string>
+    <string name="lab_preview_typos">Verbatim-only is off: this plan may alter the draft as shown above.</string>
+    <string name="delete_lab_logs">Delete local Lab Mode logs</string>
+    <string name="delete_lab_logs_confirm">Delete all %1$d local Lab Mode log files? This cannot be undone.</string>
+    <string name="lab_logs_deleted">Deleted %1$d Lab Mode logs.</string>
+    <string name="lab_logs_delete_failed">Some Lab Mode logs could not be deleted.</string>
+    <string name="skip_pause">Skip this pause</string>
+    <string name="skip_pause_description">Skip the current automatic Lab Mode pause</string>
     <string name="lab_prepare_button">Prepare LAB DEMO</string>
     <string name="lab_start">Start LAB DEMO in 3s</string>
-    <string name="lab_ready">LAB MODE · %1$d characters · estimated active time: %2$s</string>
+    <string name="lab_ready">LAB MODE · %1$d chars · estimated %2$s · planned typo events %3$d (%4$d corrected, %5$d left)</string>
     <string name="lab_countdown">LAB DEMO starts in %1$d… estimated active time: %2$s. Confirm the PC editor is focused.</string>
-    <string name="lab_progress">LAB DEMO · %1$d / %2$d actions</string>
+    <string name="lab_progress">LAB DEMO · %1$d / %2$d actions · about %3$s planned time left.</string>
     <string name="lab_stopping">Stopping LAB DEMO…</string>
     <string name="lab_typing">LAB DEMO typing into the focused app…</string>
     <string name="lab_paused">LAB DEMO paused · check PC focus before resuming.</string>
-    <string name="lab_long_pause">LAB DEMO pause · %1$d:%2$02d remaining. Resume or stop manually.</string>
+    <string name="lab_long_pause">LAB pause · %1$d:%2$02d remaining · about %3$s planned time left. Resume, skip, or stop.</string>
     <string name="lab_complete">LAB DEMO complete · local log: %1$s</string>
     <string name="lab_stopped">LAB DEMO stopped · local log: %1$s</string>
     <string name="lab_failed">LAB DEMO failed · local log: %1$s</string>
