@@ -5,6 +5,7 @@ import android.os.Handler;
 import android.os.Looper;
 import android.text.InputType;
 import android.view.Gravity;
+import android.view.KeyEvent;
 import android.view.View;
 import android.view.inputmethod.EditorInfo;
 import android.view.inputmethod.InputConnection;
@@ -13,7 +14,12 @@ import android.widget.Button;
 import android.widget.LinearLayout;
 import android.widget.TextView;
 
-/** A normal Android input method: commits one reviewed character at a time into the focused field. */
+import java.io.FileOutputStream;
+import java.io.IOException;
+import java.nio.charset.StandardCharsets;
+import java.util.Random;
+
+/** Normal accurate typing by default; simulated behavior is isolated behind explicit LAB MODE. */
 public final class KeyloomIme extends InputMethodService {
     private final Handler main = new Handler(Looper.getMainLooper());
     private TextView status;
@@ -25,6 +31,8 @@ public final class KeyloomIme extends InputMethodService {
     private EditorInfo activeEditor;
     private String stagedText = "";
     private int stagedSpeed = 6;
+    private boolean stagedLab;
+    private String logFileName;
 
     @Override public View onCreateInputView() {
         int pad = Math.round(12 * getResources().getDisplayMetrics().density);
@@ -38,6 +46,7 @@ public final class KeyloomIme extends InputMethodService {
         status.setTextSize(14);
         status.setGravity(Gravity.CENTER_VERTICAL);
         status.setPadding(0, 0, 0, pad / 2);
+        status.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_POLITE);
         panel.addView(status, new LinearLayout.LayoutParams(-1, -2));
 
         LinearLayout actions = new LinearLayout(this);
@@ -84,10 +93,12 @@ public final class KeyloomIme extends InputMethodService {
         if (session == null) {
             stagedText = next == null ? "" : next;
             stagedSpeed = Math.max(1, Math.min(TypingSession.MAX_SPEED, rate));
+            stagedLab = getSharedPreferences("keyboard", MODE_PRIVATE).getBoolean("labMode", false);
             if (status != null) {
-                status.setText(stagedText.isEmpty()
-                        ? getString(R.string.ime_no_draft)
-                        : getString(R.string.ime_ready, stagedText.length(), stagedSpeed));
+                if (stagedText.isEmpty()) status.setText(R.string.ime_no_draft);
+                else if (stagedLab) status.setText(getString(R.string.lab_ready, stagedText.length()));
+                else status.setText(getString(R.string.ime_ready, stagedText.length(), stagedSpeed));
+                start.setText(stagedLab ? R.string.lab_start : R.string.start_typing);
                 start.setEnabled(!stagedText.isEmpty());
                 pause.setEnabled(false);
                 stop.setEnabled(false);
@@ -127,23 +138,46 @@ public final class KeyloomIme extends InputMethodService {
         try {
             activeConnection = connection;
             activeEditor = editor;
-            holder[0] = new TypingSession(stagedText, stagedSpeed,
-                    character -> {
-                        InputConnection current = activeConnection;
-                        return current != null && sendCharacter(current, character);
-                    },
-                    job -> main.post(() -> showProgress(job)));
+            if (stagedLab) {
+                long seed = new Random().nextLong();
+                HumanTyper profile = HumanTyper.randomProfile(seed);
+                holder[0] = new TypingSession(stagedText, profile,
+                        step -> {
+                            InputConnection current = activeConnection;
+                            return current != null && sendLabStep(current, step);
+                        },
+                        job -> main.post(() -> showProgress(job)));
+            } else {
+                holder[0] = new TypingSession(stagedText, stagedSpeed,
+                        character -> {
+                            InputConnection current = activeConnection;
+                            return current != null && sendCharacter(current, character);
+                        }, job -> main.post(() -> showProgress(job)));
+            }
         } catch (IllegalArgumentException rejected) {
             setStatus(R.string.ime_invalid_draft);
             return;
         }
         session = holder[0];
+        if (stagedLab) logFileName = "keyloom-lab-ground-truth-" + System.currentTimeMillis() + ".csv";
         start.setEnabled(false);
-        pause.setEnabled(true);
+        pause.setEnabled(false);
         pause.setText(R.string.pause);
         stop.setEnabled(true);
-        setStatus(getString(R.string.ime_countdown, session.seconds()));
-        new Thread(session, "Keyloom input").start();
+        setStatus(stagedLab ? getString(R.string.lab_countdown, session.seconds())
+                : getString(R.string.ime_countdown, session.seconds()));
+        new Thread(session, stagedLab ? "Keyloom lab demo" : "Keyloom input").start();
+    }
+
+    private boolean sendLabStep(InputConnection connection, HumanTyper.Step step) {
+        if (step.type == HumanTyper.CHAR) return sendCharacter(connection, step.ch);
+        if (step.type == HumanTyper.BACKSPACE) {
+            // Prefer the standard IME deletion operation; some remote-keyboard fields need key events.
+            return connection.deleteSurroundingText(1, 0)
+                    || (connection.sendKeyEvent(new KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_DEL))
+                    && connection.sendKeyEvent(new KeyEvent(KeyEvent.ACTION_UP, KeyEvent.KEYCODE_DEL)));
+        }
+        return true;
     }
 
     private boolean sendCharacter(InputConnection connection, char character) {
@@ -156,13 +190,16 @@ public final class KeyloomIme extends InputMethodService {
         if (current == null) return;
         current.togglePause();
         pause.setText(current.phase() == TypingSession.Phase.PAUSED ? R.string.resume : R.string.pause);
-        setStatus(current.phase() == TypingSession.Phase.PAUSED
+        if (current.isLab()) setStatus(current.phase() == TypingSession.Phase.PAUSED
+                ? R.string.lab_paused : R.string.lab_typing);
+        else setStatus(current.phase() == TypingSession.Phase.PAUSED
                 ? R.string.ime_paused : R.string.ime_typing);
     }
 
     private void discardStagedDraft() {
-        getSharedPreferences("keyboard", MODE_PRIVATE).edit().remove("draft").apply();
+        getSharedPreferences("keyboard", MODE_PRIVATE).edit().remove("draft").remove("labMode").apply();
         stagedText = "";
+        stagedLab = false;
         activeConnection = null;
         activeEditor = null;
     }
@@ -171,51 +208,86 @@ public final class KeyloomIme extends InputMethodService {
         TypingSession current = session;
         if (current == null) return;
         current.stop();
+        activeConnection = null;
+        start.setEnabled(false);
+        pause.setEnabled(false);
+        stop.setEnabled(false);
+        setStatus(current.isLab() ? R.string.lab_stopping : R.string.ime_stopping);
+    }
+
+    private String saveLabLog(TypingSession job) {
+        if (!job.isLab()) return "";
+        if (logFileName == null) logFileName = "keyloom-lab-ground-truth-" + System.currentTimeMillis() + ".csv";
+        String name = logFileName;
+        try (FileOutputStream output = openFileOutput(name, MODE_PRIVATE)) {
+            output.write(job.labCsv().getBytes(StandardCharsets.UTF_8));
+            logFileName = name;
+            return name;
+        } catch (IOException failure) {
+            return null;
+        }
+    }
+
+    private void finishAndRelease() {
         session = null;
         discardStagedDraft();
         start.setEnabled(false);
         pause.setEnabled(false);
         stop.setEnabled(false);
-        setStatus(getString(R.string.ime_stopped, current.sent()));
     }
 
     private void showProgress(TypingSession job) {
         if (session != job || status == null) return;
         TypingSession.Phase phase = job.phase();
         if (phase == TypingSession.Phase.COMPLETE) {
-            getSharedPreferences("keyboard", MODE_PRIVATE).edit().remove("draft").apply();
-            session = null;
-            stagedText = "";
-            activeConnection = null;
-            activeEditor = null;
-            status.setText(getString(R.string.ime_complete, job.sent()));
-            start.setEnabled(false);
-            pause.setEnabled(false);
-            stop.setEnabled(false);
+            if (job.isLab()) {
+                String log = saveLabLog(job);
+                finishAndRelease();
+                status.setText(log == null ? getString(R.string.lab_log_failed)
+                        : getString(R.string.lab_complete, log));
+            } else {
+                finishAndRelease();
+                status.setText(getString(R.string.ime_complete, job.sent()));
+            }
             return;
         }
         if (phase == TypingSession.Phase.FAILED) {
-            session = null;
-            discardStagedDraft();
-            status.setText(getString(R.string.ime_failed, job.sent()));
-            start.setEnabled(false);
-            pause.setEnabled(false);
-            stop.setEnabled(false);
+            if (job.isLab()) {
+                String log = saveLabLog(job);
+                finishAndRelease();
+                status.setText(log == null ? getString(R.string.lab_log_failed)
+                        : getString(R.string.lab_failed, log));
+            } else {
+                finishAndRelease();
+                status.setText(getString(R.string.ime_failed, job.sent()));
+            }
             return;
         }
         if (phase == TypingSession.Phase.STOPPED) {
-            session = null;
-            discardStagedDraft();
-            status.setText(getString(R.string.ime_stopped, job.sent()));
-            start.setEnabled(false);
-            pause.setEnabled(false);
-            stop.setEnabled(false);
+            if (job.isLab()) {
+                String log = saveLabLog(job);
+                finishAndRelease();
+                status.setText(log == null ? getString(R.string.lab_log_failed)
+                        : getString(R.string.lab_stopped, log));
+            } else {
+                finishAndRelease();
+                status.setText(getString(R.string.ime_stopped, job.sent()));
+            }
             return;
         }
         if (phase == TypingSession.Phase.COUNTDOWN) {
-            status.setText(getString(R.string.ime_countdown, job.seconds()));
+            status.setText(job.isLab() ? getString(R.string.lab_countdown, job.seconds())
+                    : getString(R.string.ime_countdown, job.seconds()));
         } else if (phase == TypingSession.Phase.PAUSED) {
-            status.setText(getString(R.string.ime_paused));
+            status.setText(job.isLab() ? R.string.lab_paused : R.string.ime_paused);
+        } else if (job.isLab()) {
+            long remaining = job.waitRemainingMs();
+            if (remaining > 1000) {
+                int secondsLeft = (int) ((remaining + 999) / 1000);
+                status.setText(getString(R.string.lab_long_pause, secondsLeft / 60, secondsLeft % 60));
+            } else {
+                status.setText(getString(R.string.lab_progress, job.position(), job.total()));
+            }
         } else {
             status.setText(getString(R.string.ime_progress, job.sent(), job.text().length(), job.speed));
         }
@@ -229,19 +301,16 @@ public final class KeyloomIme extends InputMethodService {
         if (status != null) status.setText(text);
     }
 
-    private void setStatus(String text) {
-        if (status != null) status.setText(text);
-    }
-
     @Override public void onStartInput(EditorInfo attribute, boolean restarting) {
         boolean sameFieldRestart = session != null && restarting && activeEditor != null
                 && attribute != null && activeEditor.fieldId == attribute.fieldId
                 && activeEditor.packageName != null
                 && activeEditor.packageName.equals(attribute.packageName);
+        if (session != null && !sameFieldRestart) stopSession();
         super.onStartInput(attribute, restarting);
         activeEditor = attribute;
-        activeConnection = getCurrentInputConnection();
-        if (session != null && !sameFieldRestart) stopSession();
+        if (session == null) activeConnection = getCurrentInputConnection();
+        if (session != null && sameFieldRestart) activeConnection = getCurrentInputConnection();
     }
 
     @Override public void onStartInputView(EditorInfo info, boolean restarting) {
@@ -255,7 +324,13 @@ public final class KeyloomIme extends InputMethodService {
     }
 
     @Override public void onDestroy() {
-        if (session != null) session.stop();
+        if (session != null) {
+            session.stop();
+            activeConnection = null;
+            if (session.isLab()) saveLabLog(session);
+            discardStagedDraft();
+            session = null;
+        }
         super.onDestroy();
     }
 }

@@ -13,7 +13,8 @@ public final class CoreTest {
         complete();
         stopAndFailure();
         pauseAndResume();
-        System.out.println("Passed: draft preflight, character pacing, stop, failure, pause/resume");
+        labPlanAndLog();
+        System.out.println("Passed: draft preflight, ordinary typing, stop/failure/pause, and Lab Mode plan/log");
     }
 
     private static void drafts() {
@@ -73,6 +74,41 @@ public final class CoreTest {
         failure.run();
         assert failure.phase() == TypingSession.Phase.FAILED && failure.sent() == 1;
         assert chars.equals(Arrays.asList('f', 'o'));
+    }
+
+    private static void labPlanAndLog() {
+        StringBuilder source = new StringBuilder();
+        for (int i = 0; i < 500; i++) source.append("int value = 42; // test\n");
+        String text = source.toString().trim();
+        HumanTyper first = HumanTyper.randomProfile(123456789L);
+        HumanTyper second = HumanTyper.randomProfile(123456789L);
+        List<HumanTyper.Step> planA = first.plan(text);
+        List<HumanTyper.Step> planB = second.plan(text);
+        assert planA.size() == planB.size();
+        boolean sawPause = false;
+        boolean sawInjected = false;
+        for (int i = 0; i < planA.size(); i++) {
+            HumanTyper.Step a = planA.get(i), b = planB.get(i);
+            assert a.type == b.type && a.ch == b.ch && a.delayMs == b.delayMs && a.injected == b.injected;
+            assert a.delayMs >= 0;
+            if (a.type == HumanTyper.PAUSE) {
+                sawPause = true;
+                assert a.delayMs <= 120000;
+            }
+            if (a.injected) sawInjected = true;
+        }
+        assert sawPause && sawInjected;
+        final int[] sent = {0};
+        TypingSession session = new TypingSession(text, HumanTyper.randomProfile(123456789L),
+                step -> { sent[0]++; return true; }, job -> {}, millis -> {});
+        session.run();
+        assert session.isLab() && session.phase() == TypingSession.Phase.COMPLETE;
+        assert sent[0] == session.sent() && session.sent() > text.length();
+        String log = session.labCsv();
+        assert log.contains("# synthetic_keyloom_demo,seed=123456789");
+        assert log.contains("# reviewed_text_base64=");
+        assert log.contains("t_ms,type,char_code,injected,planned_delay_ms,accepted");
+        assert log.contains("PAUSE,") && log.contains(",1,");
     }
 
     private static void pauseAndResume() throws Exception {

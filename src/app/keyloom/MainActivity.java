@@ -10,6 +10,7 @@ import android.view.View;
 import android.view.inputmethod.InputMethodManager;
 import android.provider.Settings;
 import android.widget.Button;
+import android.widget.CheckBox;
 import android.widget.EditText;
 import android.widget.ScrollView;
 import android.widget.SeekBar;
@@ -35,6 +36,7 @@ public final class MainActivity extends Activity {
     private TextView feedback;
     private SeekBar speed;
     private Button type;
+    private CheckBox labMode;
 
     @Override protected void onCreate(Bundle state) {
         super.onCreate(state);
@@ -50,6 +52,16 @@ public final class MainActivity extends Activity {
         feedback = findViewById(R.id.feedback);
         speed = findViewById(R.id.speed);
         type = findViewById(R.id.type);
+        labMode = findViewById(R.id.lab_mode);
+        labMode.setChecked(getPreferences(MODE_PRIVATE).getBoolean("labMode", false));
+        labMode.setOnCheckedChangeListener((button, checked) -> {
+            getPreferences(MODE_PRIVATE).edit().putBoolean("labMode", checked).apply();
+            findViewById(R.id.lab_explanation).setVisibility(checked ? View.VISIBLE : View.GONE);
+            findViewById(R.id.speed_controls).setVisibility(checked ? View.GONE : View.VISIBLE);
+            updateSpeed();
+        });
+        findViewById(R.id.lab_explanation).setVisibility(labMode.isChecked() ? View.VISIBLE : View.GONE);
+        findViewById(R.id.speed_controls).setVisibility(labMode.isChecked() ? View.GONE : View.VISIBLE);
         vault = new KeyVault(this);
         geminiDraft = state != null && state.getBoolean("geminiDraft");
         connect.setText(R.string.keyboard_setup);
@@ -223,8 +235,10 @@ public final class MainActivity extends Activity {
     private void updateSpeed() {
         int rate = speed.getProgress();
         ((TextView) findViewById(R.id.rate)).setText(getString(R.string.rate, rate));
-        type.setText(draft.length() == 0 ? getString(R.string.type_pc)
-                : getString(R.string.type_time, duration(draft.length(), rate)));
+        type.setText(labMode != null && labMode.isChecked()
+                ? (draft.length() == 0 ? getString(R.string.type_pc) : getString(R.string.lab_prepare_button))
+                : (draft.length() == 0 ? getString(R.string.type_pc)
+                : getString(R.string.type_time, duration(draft.length(), rate))));
     }
 
     private void review() {
@@ -248,16 +262,18 @@ public final class MainActivity extends Activity {
             return;
         }
         int rate = speed.getProgress();
-        new AlertDialog.Builder(this)
-                .setTitle(R.string.prepare_title)
-                .setMessage(getString(R.string.prepare_body, text.length(), duration(text.length(), rate)))
+        boolean lab = labMode.isChecked();
+        AlertDialog.Builder confirmation = new AlertDialog.Builder(this)
+                .setTitle(lab ? R.string.lab_prepare_title : R.string.prepare_title)
+                .setMessage(lab ? getString(R.string.lab_prepare_body)
+                        : getString(R.string.prepare_body, text.length(), duration(text.length(), rate)))
                 .setNegativeButton(R.string.cancel, null)
                 .setNeutralButton(R.string.keyboard_setup, (dialog, which) -> {
-                    stage(text, rate);
+                    stage(text, rate, lab);
                     openInputSettings();
                 })
-                .setPositiveButton(R.string.prepare_draft, (dialog, which) -> stage(text, rate))
-                .show();
+                .setPositiveButton(R.string.prepare_draft, (dialog, which) -> stage(text, rate, lab));
+        confirmation.show();
     }
 
     private void message(String text, boolean warning) {
@@ -271,9 +287,9 @@ public final class MainActivity extends Activity {
         super.onSaveInstanceState(out);
     }
 
-    private void stage(String text, int rate) {
+    private void stage(String text, int rate, boolean lab) {
         getSharedPreferences("keyboard", MODE_PRIVATE).edit()
-                .putString("draft", text).putInt("speed", rate).apply();
+                .putString("draft", text).putInt("speed", rate).putBoolean("labMode", lab).apply();
         message(getString(R.string.draft_staged), false);
     }
 

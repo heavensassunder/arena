@@ -142,7 +142,18 @@
                 android:id="@+id/feedback" style="@style/Body"
                 android:layout_width="match_parent" android:layout_height="wrap_content"
                 android:accessibilityLiveRegion="polite" android:visibility="gone" android:paddingTop="8dp" />
+            <CheckBox
+                android:id="@+id/lab_mode"
+                android:layout_width="match_parent" android:layout_height="wrap_content"
+                android:minHeight="48dp" android:paddingVertical="6dp"
+                android:text="@string/lab_mode" android:textColor="@color/ink" />
+            <TextView
+                android:id="@+id/lab_explanation" style="@style/Body"
+                android:layout_width="match_parent" android:layout_height="wrap_content"
+                android:paddingBottom="6dp" android:text="@string/lab_explanation"
+                android:visibility="gone" />
             <LinearLayout
+                android:id="@+id/speed_controls"
                 android:layout_width="match_parent" android:layout_height="wrap_content"
                 android:orientation="horizontal" android:gravity="center_vertical">
                 <TextView
