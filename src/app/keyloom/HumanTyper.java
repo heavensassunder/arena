@@ -43,7 +43,7 @@ final class HumanTyper {
 
     static HumanTyper randomProfile(long seed) {
         Random profile = new Random(seed ^ 0x5deece66dL);
-        return new HumanTyper(seed, 2.5 + profile.nextDouble() * 3.5,
+        return new HumanTyper(seed, 2.0 + profile.nextDouble() * 2.5,
                 0.01 + profile.nextDouble() * 0.03);
     }
 
@@ -60,7 +60,7 @@ final class HumanTyper {
         char previous = '\n';
         int lastTypo = -100;
         int sincePause = 0;
-        int nextPauseAt = 100 + rnd.nextInt(180);
+        int nextPauseAt = 250 + rnd.nextInt(351);
         int i = 0;
         while (i < text.length()) {
             char c = text.charAt(i);
@@ -77,12 +77,14 @@ final class HumanTyper {
                 sincePause++;
             }
 
-            boolean linePause = previous == '\n' && rnd.nextDouble() < 0.10;
-            boolean thoughtPause = sincePause >= nextPauseAt && rnd.nextDouble() < 0.12;
-            if (linePause || thoughtPause) {
-                steps.add(new Step(PAUSE, '\0', rnd.nextInt(240001), false));
+            if (sincePause >= nextPauseAt) {
+                // Pause opportunities are spaced by substantial typing intervals, not every few lines.
+                if (rnd.nextDouble() < 0.50) {
+                    steps.add(new Step(PAUSE, '\0', pauseDurationMs(), false));
+                    burstLeft = 0;
+                }
                 sincePause = 0;
-                nextPauseAt = 100 + rnd.nextInt(180);
+                nextPauseAt = 250 + rnd.nextInt(351);
             }
         }
         return steps;
@@ -121,6 +123,7 @@ final class HumanTyper {
 
         if (correctIt) {
             out.add(new Step(PAUSE, '\0', 350 + rnd.nextInt(1800), true));
+            burstLeft = 0;
             for (int j = 0; j < mistaken.length(); j++) {
                 out.add(new Step(BACKSPACE, '\0', j == 0 ? 80 + rnd.nextInt(450)
                         : 45 + rnd.nextInt(105), true));
@@ -135,6 +138,14 @@ final class HumanTyper {
         return consumed + lookCount;
     }
 
+    private long pauseDurationMs() {
+        int roll = rnd.nextInt(100);
+        if (roll < 65) return rnd.nextInt(8001);               // Common brief pause: 0–8 s.
+        if (roll < 90) return 8000 + rnd.nextInt(17001);      // Sometimes 8–25 s.
+        if (roll < 98) return 25000 + rnd.nextInt(35001);     // Occasionally 25–60 s.
+        return 60000 + rnd.nextInt(60001);                    // Rare long pause: 60–120 s.
+    }
+
     private long delayFor(char previous, char current) {
         double mean = 1000.0 / baseCps;
         double sigma = 0.35;
@@ -143,7 +154,7 @@ final class HumanTyper {
                 drift + rnd.nextGaussian() * 0.012 + (1.0 - drift) * 0.01));
         sample *= drift;
         if (burstLeft > 0) {
-            sample *= 0.6;
+            sample *= 0.90;
             burstLeft--;
         } else if (rnd.nextDouble() < 0.04) {
             burstLeft = 4 + rnd.nextInt(7);
@@ -159,7 +170,9 @@ final class HumanTyper {
             sample += 400 + rnd.nextInt(800);
         }
         if (rnd.nextDouble() < 0.008) sample += 2000 + rnd.nextInt(3000);
-        return Math.max(25, Math.round(sample));
+        // Keep even a rare fast burst within 10% of this run's chosen baseline pace.
+        double fastestAllowedMs = 1000.0 / (baseCps * 1.10);
+        return Math.max(Math.round(fastestAllowedMs), Math.round(sample));
     }
 
     private char neighbor(char c) {

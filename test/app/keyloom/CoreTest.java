@@ -94,23 +94,30 @@ public final class CoreTest {
         String text = source.toString().trim();
         HumanTyper first = HumanTyper.randomProfile(123456789L);
         HumanTyper second = HumanTyper.randomProfile(123456789L);
-        assert first.baseCps >= 2.5 && first.baseCps < 6.0;
+        assert first.baseCps >= 2.0 && first.baseCps < 4.5;
         List<HumanTyper.Step> planA = first.plan(text);
         List<HumanTyper.Step> planB = second.plan(text);
         assert planA.size() == planB.size();
         boolean sawPause = false;
         boolean sawInjected = false;
+        int deliberatePauseCount = 0;
+        double fastestAllowedMs = 1000.0 / (first.baseCps * 1.10);
         for (int i = 0; i < planA.size(); i++) {
             HumanTyper.Step a = planA.get(i), b = planB.get(i);
             assert a.type == b.type && a.ch == b.ch && a.delayMs == b.delayMs && a.injected == b.injected;
             assert a.delayMs >= 0;
+            if (a.type == HumanTyper.CHAR) assert a.delayMs + 1 >= fastestAllowedMs;
             if (a.type == HumanTyper.PAUSE) {
                 sawPause = true;
-                assert a.delayMs <= 240000;
+                if (!a.injected) {
+                    deliberatePauseCount++;
+                    assert a.delayMs <= 120000;
+                }
             }
             if (a.injected) sawInjected = true;
         }
         assert sawPause && sawInjected;
+        assert deliberatePauseCount > 0 && deliberatePauseCount < text.length() / 150;
         long estimated = HumanTyper.randomProfile(123456789L).estimateMs(text);
         final int[] sent = {0};
         TypingSession session = new TypingSession(text, HumanTyper.randomProfile(123456789L),
