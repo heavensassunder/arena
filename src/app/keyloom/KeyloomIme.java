@@ -301,6 +301,10 @@ public final class KeyloomIme extends InputMethodService {
         if (status != null) status.setText(text);
     }
 
+    private void setStatus(String text) {
+        if (status != null) status.setText(text);
+    }
+
     @Override public void onStartInput(EditorInfo attribute, boolean restarting) {
         boolean sameFieldRestart = session != null && restarting && activeEditor != null
                 && attribute != null && activeEditor.fieldId == attribute.fieldId
