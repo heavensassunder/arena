@@ -12,6 +12,8 @@ final class HumanTyper {
     static final int PAUSES_BALANCED = 0;
     static final int PAUSES_SHORT = 1;
     static final int PAUSES_NONE = 2;
+    static final double MAX_CPS = 3.5;
+    private static final double END_FATIGUE_SLOWDOWN = 0.08;
 
     static final class Step {
         final int type;
@@ -49,7 +51,7 @@ final class HumanTyper {
 
     private HumanTyper(long seed, double baseCps, double errorRate, boolean typosEnabled, int pauseStyle) {
         this.seed = seed;
-        this.baseCps = baseCps;
+        this.baseCps = Math.max(0.1, Math.min(MAX_CPS, baseCps));
         this.typosEnabled = typosEnabled;
         this.errorRate = typosEnabled ? errorRate : 0;
         this.pauseStyle = validPauseStyle(pauseStyle) ? pauseStyle : PAUSES_BALANCED;
@@ -62,8 +64,8 @@ final class HumanTyper {
 
     static HumanTyper randomProfile(long seed, boolean typosEnabled, int pauseStyle) {
         Random profile = new Random(seed ^ 0x5deece66dL);
-        double errorRate = 0.01 + profile.nextDouble() * 0.03;
-        return new HumanTyper(seed, 2.0 + profile.nextDouble() * 2.5,
+        double errorRate = (0.01 + profile.nextDouble() * 0.03) * 1.10;
+        return new HumanTyper(seed, 2.0 + profile.nextDouble() * 1.5,
                 errorRate, typosEnabled, pauseStyle);
     }
 
@@ -98,14 +100,16 @@ final class HumanTyper {
         int i = 0;
         while (i < text.length()) {
             char c = text.charAt(i);
-            if (typosEnabled && isLetter(c) && i - lastTypo > 12 && rnd.nextDouble() < errorRate) {
+            double progress = progressAt(i, text.length());
+            if (typosEnabled && isLetter(c) && i - lastTypo > 12
+                    && rnd.nextDouble() < errorRate) {
                 lastTypo = i;
-                int consumed = typo(text, i, previous, steps);
+                int consumed = typo(text, i, previous, progress, steps);
                 previous = text.charAt(Math.min(text.length() - 1, i + consumed - 1));
                 i += consumed;
                 sincePause += consumed;
             } else {
-                steps.add(new Step(CHAR, c, delayFor(previous, c), false));
+                steps.add(new Step(CHAR, c, delayFor(previous, c, progress), false));
                 previous = c;
                 i++;
                 sincePause++;
@@ -115,7 +119,8 @@ final class HumanTyper {
             boolean forcedOpportunity = sincePause >= nextPauseAt + 300;
             if (pauseOpportunity && (isStructuralBoundary(text, i) || forcedOpportunity)) {
                 // Prefer a code boundary, but never let a long line defer the next opportunity indefinitely.
-                if (pauseStyle != PAUSES_NONE && rnd.nextDouble() < 0.50) {
+                double pauseChance = 0.50 + 0.05 * progress;
+                if (pauseStyle != PAUSES_NONE && rnd.nextDouble() < pauseChance) {
                     steps.add(new Step(PAUSE, '\0', pauseDurationMs(), false));
                     plannedAutomaticPauses++;
                     burstLeft = 0;
@@ -140,7 +145,7 @@ final class HumanTyper {
                 || completedLine.startsWith("class ") || completedLine.startsWith("function ");
     }
 
-    private int typo(String text, int index, char previous, List<Step> out) {
+    private int typo(String text, int index, char previous, double progress, List<Step> out) {
         plannedTypoEvents++;
         char first = text.charAt(index);
         String correct = String.valueOf(first);
@@ -171,7 +176,7 @@ final class HumanTyper {
         String mistaken = wrong + look;
         for (int j = 0; j < mistaken.length(); j++) {
             char ch = mistaken.charAt(j);
-            out.add(new Step(CHAR, ch, delayFor(previousTyped, ch), true));
+            out.add(new Step(CHAR, ch, delayFor(previousTyped, ch, progress), true));
             previousTyped = ch;
         }
 
@@ -185,7 +190,7 @@ final class HumanTyper {
             String fixed = correct + look;
             for (int j = 0; j < fixed.length(); j++) {
                 char ch = fixed.charAt(j);
-                out.add(new Step(CHAR, ch, delayFor(previousTyped, ch), true));
+                out.add(new Step(CHAR, ch, delayFor(previousTyped, ch, progress), true));
                 previousTyped = ch;
             }
         }
@@ -205,8 +210,19 @@ final class HumanTyper {
         return 60000 + rnd.nextInt(60001);                    // Rare long pause: 60–120 s.
     }
 
-    private long delayFor(char previous, char current) {
-        double mean = 1000.0 / baseCps;
+    private static double progressAt(int index, int length) {
+        if (length <= 1) return 0;
+        return Math.max(0, Math.min(1, (double) index / (length - 1)));
+    }
+
+    static double fatigueFactorAt(double progress) {
+        double bounded = Math.max(0, Math.min(1, progress));
+        return 1.0 + END_FATIGUE_SLOWDOWN * bounded;
+    }
+
+    private long delayFor(char previous, char current, double progress) {
+        double fatigue = fatigueFactorAt(progress);
+        double mean = 1000.0 / baseCps * fatigue;
         double sigma = 0.35;
         double sample = Math.exp(Math.log(mean) - sigma * sigma / 2 + sigma * rnd.nextGaussian());
         drift = Math.max(0.8, Math.min(1.35,
@@ -222,16 +238,19 @@ final class HumanTyper {
         String pair = " " + Character.toLowerCase(previous) + Character.toLowerCase(current) + " ";
         if (PAIRS.contains(pair)) sample *= 0.8;
         if (Character.isUpperCase(current) || "{}()[]<>_\"':;|&+*=#".indexOf(current) >= 0) sample *= 1.35;
+        long shiftDragMs = Character.isUpperCase(current) && !Character.isUpperCase(previous)
+                ? 150 + rnd.nextInt(251) : 0; // Brief delay when Shift is engaged for a capital.
         if (previous == '\n') {
             sample += 200 + rnd.nextInt(300);
             if (rnd.nextDouble() < 0.25) sample += 400 + rnd.nextInt(1400);
         } else if ((previous == '{' || previous == ';' || previous == ':') && rnd.nextDouble() < 0.15) {
             sample += 400 + rnd.nextInt(800);
         }
-        if (rnd.nextDouble() < 0.008) sample += 2000 + rnd.nextInt(3000);
-        // Keep even a rare fast burst within 10% of this run's chosen baseline pace.
-        double fastestAllowedMs = 1000.0 / (baseCps * 1.10);
-        return Math.max(Math.round(fastestAllowedMs), Math.round(sample));
+        if (rnd.nextDouble() < 0.008 * (1.0 + 0.10 * progress))
+            sample += 2000 + rnd.nextInt(3000);
+        // Hard ceiling applies throughout fatigue changes and bursts: no character interval is faster than 3.5 CPS.
+        double fastestAllowedMs = 1000.0 / MAX_CPS;
+        return Math.max((long) Math.ceil(fastestAllowedMs), Math.round(sample)) + shiftDragMs;
     }
 
     private char neighbor(char c) {

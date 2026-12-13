@@ -59,7 +59,7 @@
     <string name="network_failure">Could not reach Gemini. Check your internet connection and try again.</string>
     <string name="invalid_response">Gemini returned an unreadable response. Your draft has not changed.</string>
     <string name="lab_mode">Lab Mode · synthetic demo (off by default)</string>
-    <string name="lab_explanation">DEMO ONLY: slower randomized pacing, occasional pauses up to 2 minutes, and simulated typos. The estimate includes this plan’s random pauses; manual pauses and device/app overhead add time. You can preview planned edits, choose short/balanced/no automatic pauses, and skip an active pause. A private CSV includes the draft and action log. Ordinary mode stays accurate.</string>
+    <string name="lab_explanation">DEMO ONLY: randomized pacing capped at 3.5 CPS, with an 8% fatigue slowdown, 150–400 ms extra delay when Shift is engaged for a capital, and a 10% higher typo probability. Automatic-pause opportunities and rare hesitation delays rise slightly over the run. Preview planned edits; choose short, balanced, or no automatic pauses, or skip an active pause. Private CSV logs include the draft and actions. Ordinary mode stays accurate.</string>
     <string name="lab_verbatim_only">Verbatim-only · no simulated typos or corrections</string>
     <string name="lab_pause_label">Automatic pauses</string>
     <string-array name="lab_pause_options">

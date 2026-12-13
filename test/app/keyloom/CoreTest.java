@@ -16,7 +16,8 @@ public final class CoreTest {
         pauseAndResume();
         labPlanAndLog();
         labControlsAndSkip();
-        System.out.println("Passed: draft preflight, ordinary typing, stop/failure/pause, and Lab Mode controls/plan/log");
+        labFatigueAndShiftTiming();
+        System.out.println("Passed: draft preflight, ordinary typing, stop/failure/pause, and Lab Mode controls/plan/log/fatigue");
     }
 
     private static void drafts() {
@@ -95,14 +96,14 @@ public final class CoreTest {
         String text = source.toString().trim();
         HumanTyper first = HumanTyper.randomProfile(123456789L);
         HumanTyper second = HumanTyper.randomProfile(123456789L);
-        assert first.baseCps >= 2.0 && first.baseCps < 4.5;
+        assert first.baseCps >= 2.0 && first.baseCps <= HumanTyper.MAX_CPS;
         List<HumanTyper.Step> planA = first.plan(text);
         List<HumanTyper.Step> planB = second.plan(text);
         assert planA.size() == planB.size();
         boolean sawPause = false;
         boolean sawInjected = false;
         int deliberatePauseCount = 0;
-        double fastestAllowedMs = 1000.0 / (first.baseCps * 1.10);
+        double fastestAllowedMs = 1000.0 / HumanTyper.MAX_CPS;
         for (int i = 0; i < planA.size(); i++) {
             HumanTyper.Step a = planA.get(i), b = planB.get(i);
             assert a.type == b.type && a.ch == b.ch && a.delayMs == b.delayMs && a.injected == b.injected;
@@ -174,6 +175,28 @@ public final class CoreTest {
         assert skipped[0] && session[0].phase() == TypingSession.Phase.COMPLETE;
         assert session[0].labCsv().contains("actual_wait_ms,accepted,pause_skipped");
         assert session[0].labCsv().contains(",1\n");
+    }
+
+    private static void labFatigueAndShiftTiming() {
+        assert HumanTyper.fatigueFactorAt(0) == 1.0;
+        assert Math.abs(HumanTyper.fatigueFactorAt(1) - 1.08) < 0.000001;
+        HumanTyper adjustedErrors = HumanTyper.randomProfile(123L, true, HumanTyper.PAUSES_NONE);
+        assert adjustedErrors.errorRate >= 0.011 && adjustedErrors.errorRate < 0.044;
+
+        StringBuilder source = new StringBuilder();
+        for (int i = 0; i < 1500; i++) source.append("aA");
+        List<HumanTyper.Step> plan = HumanTyper.randomProfile(456L, false,
+                HumanTyper.PAUSES_NONE).plan(source.toString());
+        int checkedCaps = 0;
+        long maxIntervalMs = (long) Math.ceil(1000.0 / HumanTyper.MAX_CPS);
+        for (HumanTyper.Step step : plan) {
+            assert step.delayMs >= maxIntervalMs;
+            if (step.ch == 'A') {
+                checkedCaps++;
+                assert step.delayMs >= maxIntervalMs + 150;
+            }
+        }
+        assert checkedCaps == 1500;
     }
 
     private static void pauseAndResume() throws Exception {

@@ -256,6 +256,8 @@ final class TypingSession implements Runnable {
                 .append(String.format(Locale.ROOT, "%.3f", humanTyper.baseCps))
                 .append(",error_rate=")
                 .append(String.format(Locale.ROOT, "%.4f", humanTyper.errorRate))
+                .append(",fatigue_slowdown_end=")
+                .append(String.format(Locale.ROOT, "%.3f", HumanTyper.fatigueFactorAt(1.0) - 1.0))
                 .append(",typos_enabled=").append(humanTyper.typosEnabled)
                 .append(",pause_style=").append(pauseStyleName(humanTyper.pauseStyle))
                 .append(",planned_typos=").append(humanTyper.plannedTypoEvents())
