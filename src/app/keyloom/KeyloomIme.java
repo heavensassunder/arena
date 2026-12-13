@@ -3,8 +3,10 @@ package app.keyloom;
 import android.inputmethodservice.InputMethodService;
 import android.os.Handler;
 import android.os.Looper;
+import android.os.SystemClock;
 import android.text.InputType;
 import android.view.Gravity;
+import android.view.KeyEvent;
 import android.view.View;
 import android.view.inputmethod.EditorInfo;
 import android.view.inputmethod.InputConnection;
@@ -124,7 +126,7 @@ public final class KeyloomIme extends InputMethodService {
         final TypingSession[] holder = new TypingSession[1];
         try {
             holder[0] = new TypingSession(stagedText, stagedSpeed,
-                    character -> connection.commitText(String.valueOf(character), 1),
+                    character -> sendCharacter(connection, character),
                     job -> main.post(() -> showProgress(job)));
         } catch (IllegalArgumentException rejected) {
             setStatus(R.string.ime_invalid_draft);
@@ -137,6 +139,17 @@ public final class KeyloomIme extends InputMethodService {
         stop.setEnabled(true);
         setStatus(getString(R.string.ime_countdown, session.seconds()));
         new Thread(session, "Keyloom input").start();
+    }
+
+    private boolean sendCharacter(InputConnection connection, char character) {
+        if (character != '\n') return connection.commitText(String.valueOf(character), 1);
+        long downTime = SystemClock.uptimeMillis();
+        boolean down = connection.sendKeyEvent(new KeyEvent(downTime, downTime,
+                KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_ENTER, 0));
+        long upTime = Math.max(downTime, SystemClock.uptimeMillis());
+        boolean up = connection.sendKeyEvent(new KeyEvent(downTime, upTime,
+                KeyEvent.ACTION_UP, KeyEvent.KEYCODE_ENTER, 0));
+        return down && up;
     }
 
     private void togglePause() {
