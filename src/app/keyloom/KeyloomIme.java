@@ -3,10 +3,8 @@ package app.keyloom;
 import android.inputmethodservice.InputMethodService;
 import android.os.Handler;
 import android.os.Looper;
-import android.os.SystemClock;
 import android.text.InputType;
 import android.view.Gravity;
-import android.view.KeyEvent;
 import android.view.View;
 import android.view.inputmethod.EditorInfo;
 import android.view.inputmethod.InputConnection;
@@ -23,6 +21,8 @@ public final class KeyloomIme extends InputMethodService {
     private Button pause;
     private Button stop;
     private TypingSession session;
+    private volatile InputConnection activeConnection;
+    private EditorInfo activeEditor;
     private String stagedText = "";
     private int stagedSpeed = 6;
 
@@ -125,8 +125,13 @@ public final class KeyloomIme extends InputMethodService {
 
         final TypingSession[] holder = new TypingSession[1];
         try {
+            activeConnection = connection;
+            activeEditor = editor;
             holder[0] = new TypingSession(stagedText, stagedSpeed,
-                    character -> sendCharacter(connection, character),
+                    character -> {
+                        InputConnection current = activeConnection;
+                        return current != null && sendCharacter(current, character);
+                    },
                     job -> main.post(() -> showProgress(job)));
         } catch (IllegalArgumentException rejected) {
             setStatus(R.string.ime_invalid_draft);
@@ -142,14 +147,8 @@ public final class KeyloomIme extends InputMethodService {
     }
 
     private boolean sendCharacter(InputConnection connection, char character) {
-        if (character != '\n') return connection.commitText(String.valueOf(character), 1);
-        long downTime = SystemClock.uptimeMillis();
-        boolean down = connection.sendKeyEvent(new KeyEvent(downTime, downTime,
-                KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_ENTER, 0));
-        long upTime = Math.max(downTime, SystemClock.uptimeMillis());
-        boolean up = connection.sendKeyEvent(new KeyEvent(downTime, upTime,
-                KeyEvent.ACTION_UP, KeyEvent.KEYCODE_ENTER, 0));
-        return down && up;
+        // Commit LF as text, matching the behavior of Gboard in multiline text fields.
+        return connection.commitText(String.valueOf(character), 1);
     }
 
     private void togglePause() {
@@ -164,6 +163,8 @@ public final class KeyloomIme extends InputMethodService {
     private void discardStagedDraft() {
         getSharedPreferences("keyboard", MODE_PRIVATE).edit().remove("draft").apply();
         stagedText = "";
+        activeConnection = null;
+        activeEditor = null;
     }
 
     private void stopSession() {
@@ -185,6 +186,8 @@ public final class KeyloomIme extends InputMethodService {
             getSharedPreferences("keyboard", MODE_PRIVATE).edit().remove("draft").apply();
             session = null;
             stagedText = "";
+            activeConnection = null;
+            activeEditor = null;
             status.setText(getString(R.string.ime_complete, job.sent()));
             start.setEnabled(false);
             pause.setEnabled(false);
@@ -231,8 +234,14 @@ public final class KeyloomIme extends InputMethodService {
     }
 
     @Override public void onStartInput(EditorInfo attribute, boolean restarting) {
-        if (session != null) stopSession();
+        boolean sameFieldRestart = session != null && restarting && activeEditor != null
+                && attribute != null && activeEditor.fieldId == attribute.fieldId
+                && activeEditor.packageName != null
+                && activeEditor.packageName.equals(attribute.packageName);
         super.onStartInput(attribute, restarting);
+        activeEditor = attribute;
+        activeConnection = getCurrentInputConnection();
+        if (session != null && !sameFieldRestart) stopSession();
     }
 
     @Override public void onStartInputView(EditorInfo info, boolean restarting) {
