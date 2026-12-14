@@ -38,7 +38,9 @@ public final class KeyloomIme extends InputMethodService {
     private long stagedLabSeed;
     private long stagedLabEstimateMs;
     private boolean stagedLabTyposEnabled = true;
-    private int stagedLabPauseStyle = HumanTyper.PAUSES_BALANCED;
+    private int stagedLabErrorPercent = HumanTyper.DEFAULT_ERROR_PERCENT;
+    private int stagedLabPauseChancePercent = HumanTyper.DEFAULT_PAUSE_CHANCE_PERCENT;
+    private int stagedLabMaxPauseSeconds = HumanTyper.MAX_PAUSE_SECONDS;
     private int stagedLabTypoEvents;
     private int stagedLabCorrectedTypos;
     private int stagedLabUncorrectedTypos;
@@ -123,16 +125,25 @@ public final class KeyloomIme extends InputMethodService {
                 stagedLabSeed = staged.getLong("labSeed", Long.MIN_VALUE);
                 stagedLabEstimateMs = staged.getLong("labEstimateMs", -1);
                 stagedLabTyposEnabled = staged.getBoolean("labTyposEnabled", true);
-                stagedLabPauseStyle = staged.getInt("labPauseStyle", HumanTyper.PAUSES_BALANCED);
+                stagedLabErrorPercent = Math.max(0, Math.min(HumanTyper.MAX_ERROR_PERCENT,
+                        staged.getInt("labErrorPercent", HumanTyper.DEFAULT_ERROR_PERCENT)));
+                stagedLabPauseChancePercent = Math.max(0, Math.min(100,
+                        staged.getInt("labPauseChancePercent", HumanTyper.DEFAULT_PAUSE_CHANCE_PERCENT)));
+                stagedLabMaxPauseSeconds = Math.max(0, Math.min(HumanTyper.MAX_PAUSE_SECONDS,
+                        staged.getInt("labMaxPauseSeconds", HumanTyper.MAX_PAUSE_SECONDS)));
                 stagedLabTypoEvents = staged.getInt("labTypoEvents", -1);
                 stagedLabCorrectedTypos = staged.getInt("labCorrectedTypos", -1);
                 stagedLabUncorrectedTypos = staged.getInt("labUncorrectedTypos", -1);
                 stagedLabAutoPauses = staged.getInt("labAutoPauses", -1);
+                boolean missingControls = !staged.contains("labErrorPercent")
+                        || !staged.contains("labPauseChancePercent")
+                        || !staged.contains("labMaxPauseSeconds");
                 if (stagedLabSeed == Long.MIN_VALUE || stagedLabEstimateMs < 0
-                        || stagedLabTypoEvents < 0 || stagedLabAutoPauses < 0) {
+                        || stagedLabTypoEvents < 0 || stagedLabAutoPauses < 0 || missingControls) {
                     stagedLabSeed = new Random().nextLong();
                     HumanTyper profile = HumanTyper.randomProfile(stagedLabSeed,
-                            stagedLabTyposEnabled, stagedLabPauseStyle);
+                            stagedLabTyposEnabled, stagedLabErrorPercent,
+                            stagedLabPauseChancePercent, stagedLabMaxPauseSeconds);
                     stagedLabEstimateMs = profile.estimateMs(stagedText);
                     stagedLabTypoEvents = profile.plannedTypoEvents();
                     stagedLabCorrectedTypos = profile.plannedCorrectedTypos();
@@ -140,6 +151,9 @@ public final class KeyloomIme extends InputMethodService {
                     stagedLabAutoPauses = profile.plannedAutomaticPauses();
                     staged.edit().putLong("labSeed", stagedLabSeed)
                             .putLong("labEstimateMs", stagedLabEstimateMs)
+                            .putInt("labErrorPercent", stagedLabErrorPercent)
+                            .putInt("labPauseChancePercent", stagedLabPauseChancePercent)
+                            .putInt("labMaxPauseSeconds", stagedLabMaxPauseSeconds)
                             .putInt("labTypoEvents", stagedLabTypoEvents)
                             .putInt("labCorrectedTypos", stagedLabCorrectedTypos)
                             .putInt("labUncorrectedTypos", stagedLabUncorrectedTypos)
@@ -149,7 +163,8 @@ public final class KeyloomIme extends InputMethodService {
             if (status != null) {
                 if (stagedText.isEmpty()) status.setText(R.string.ime_no_draft);
                 else if (stagedLab) status.setText(getString(R.string.lab_ready, stagedText.length(),
-                        estimateLabel(stagedLabEstimateMs), stagedLabTypoEvents,
+                        estimateLabel(stagedLabEstimateMs), stagedLabTyposEnabled ? stagedLabErrorPercent : 0,
+                        stagedLabPauseChancePercent, stagedLabMaxPauseSeconds, stagedLabTypoEvents,
                         stagedLabCorrectedTypos, stagedLabUncorrectedTypos));
                 else status.setText(getString(R.string.ime_ready, stagedText.length(), stagedSpeed));
                 start.setText(stagedLab ? R.string.lab_start : R.string.start_typing);
@@ -196,7 +211,8 @@ public final class KeyloomIme extends InputMethodService {
             activeEditor = editor;
             if (stagedLab) {
                 HumanTyper profile = HumanTyper.randomProfile(stagedLabSeed,
-                        stagedLabTyposEnabled, stagedLabPauseStyle);
+                        stagedLabTyposEnabled, stagedLabErrorPercent,
+                        stagedLabPauseChancePercent, stagedLabMaxPauseSeconds);
                 holder[0] = new TypingSession(stagedText, profile,
                         step -> {
                             InputConnection current = activeConnection;
@@ -260,7 +276,8 @@ public final class KeyloomIme extends InputMethodService {
     private void discardStagedDraft() {
         getSharedPreferences("keyboard", MODE_PRIVATE).edit().remove("draft").remove("labMode")
                 .remove("labSeed").remove("labEstimateMs").remove("labTyposEnabled")
-                .remove("labPauseStyle").remove("labTypoEvents").remove("labCorrectedTypos")
+                .remove("labPauseStyle").remove("labErrorPercent").remove("labPauseChancePercent")
+                .remove("labMaxPauseSeconds").remove("labTypoEvents").remove("labCorrectedTypos")
                 .remove("labUncorrectedTypos").remove("labAutoPauses").apply();
         stagedText = "";
         stagedLab = false;

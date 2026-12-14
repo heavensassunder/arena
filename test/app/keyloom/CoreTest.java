@@ -156,6 +156,21 @@ public final class CoreTest {
         }
         assert verbatim.plannedTypoEvents() == 0;
         assert verbatim.plannedAutomaticPauses() == 0;
+        assert verbatim.pauseChancePercent == 0 && verbatim.maxPauseSeconds == 0;
+
+        HumanTyper zeroRates = HumanTyper.randomProfile(77L, true, 0, 0, 120);
+        assert zeroRates.plannedTypoEvents() == 0;
+        assert zeroRates.plannedAutomaticPauses() == 0;
+        HumanTyper maxOneSecondRests = HumanTyper.randomProfile(77L, false, 0, 100, 1);
+        assert maxOneSecondRests.plannedTypoEvents() == 0;
+        int maxOneSecondPauseCount = 0;
+        for (HumanTyper.Step step : maxOneSecondRests.plan(text)) {
+            if (step.type == HumanTyper.PAUSE) {
+                maxOneSecondPauseCount++;
+                assert step.delayMs <= 1000;
+            }
+        }
+        assert maxOneSecondPauseCount > 0;
 
         HumanTyper shortBreaks = HumanTyper.randomProfile(123456789L, false, HumanTyper.PAUSES_SHORT);
         List<HumanTyper.Step> shortPlan = shortBreaks.plan(text);
@@ -185,7 +200,7 @@ public final class CoreTest {
         assert HumanTyper.fatigueFactorAt(0) == 1.0;
         assert Math.abs(HumanTyper.fatigueFactorAt(1) - 1.08) < 0.000001;
         HumanTyper adjustedErrors = HumanTyper.randomProfile(123L, true, HumanTyper.PAUSES_NONE);
-        assert adjustedErrors.errorRate >= 0.011 && adjustedErrors.errorRate < 0.044;
+        assert Math.abs(adjustedErrors.errorRate - 0.03) < 0.000001;
 
         StringBuilder source = new StringBuilder();
         for (int i = 0; i < 1500; i++) source.append("aA");

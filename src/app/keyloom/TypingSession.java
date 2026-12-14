@@ -242,12 +242,6 @@ final class TypingSession implements Runnable {
         finish(Phase.COMPLETE);
     }
 
-    private static String pauseStyleName(int style) {
-        if (style == HumanTyper.PAUSES_SHORT) return "short";
-        if (style == HumanTyper.PAUSES_NONE) return "none";
-        return "balanced";
-    }
-
     synchronized String labCsv() {
         if (!isLab()) return "";
         StringBuilder csv = new StringBuilder("# synthetic_keyloom_demo,seed=")
@@ -259,7 +253,8 @@ final class TypingSession implements Runnable {
                 .append(",fatigue_slowdown_end=")
                 .append(String.format(Locale.ROOT, "%.3f", HumanTyper.fatigueFactorAt(1.0) - 1.0))
                 .append(",typos_enabled=").append(humanTyper.typosEnabled)
-                .append(",pause_style=").append(pauseStyleName(humanTyper.pauseStyle))
+                .append(",pause_chance_percent=").append(humanTyper.pauseChancePercent)
+                .append(",max_pause_seconds=").append(humanTyper.maxPauseSeconds)
                 .append(",planned_typos=").append(humanTyper.plannedTypoEvents())
                 .append(",planned_corrected=").append(humanTyper.plannedCorrectedTypos())
                 .append(",planned_left=").append(humanTyper.plannedUncorrectedTypos())

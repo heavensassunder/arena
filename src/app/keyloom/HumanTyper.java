@@ -13,6 +13,10 @@ final class HumanTyper {
     static final int PAUSES_SHORT = 1;
     static final int PAUSES_NONE = 2;
     static final double MAX_CPS = 3.5;
+    static final int DEFAULT_ERROR_PERCENT = 3;
+    static final int DEFAULT_PAUSE_CHANCE_PERCENT = 50;
+    static final int MAX_ERROR_PERCENT = 10;
+    static final int MAX_PAUSE_SECONDS = 120;
     private static final double END_FATIGUE_SLOWDOWN = 0.08;
 
     static final class Step {
@@ -36,7 +40,8 @@ final class HumanTyper {
     final double baseCps;
     final double errorRate;
     final boolean typosEnabled;
-    final int pauseStyle;
+    final int pauseChancePercent;
+    final int maxPauseSeconds;
     private Random rnd;
     private double drift = 1.0;
     private int burstLeft;
@@ -46,31 +51,41 @@ final class HumanTyper {
     private int plannedAutomaticPauses;
 
     HumanTyper(long seed, double baseCps, double errorRate) {
-        this(seed, baseCps, errorRate, true, PAUSES_BALANCED);
+        this(seed, baseCps, errorRate, true, DEFAULT_PAUSE_CHANCE_PERCENT, MAX_PAUSE_SECONDS);
     }
 
-    private HumanTyper(long seed, double baseCps, double errorRate, boolean typosEnabled, int pauseStyle) {
+    private HumanTyper(long seed, double baseCps, double errorRate, boolean typosEnabled,
+                       int pauseChancePercent, int maxPauseSeconds) {
         this.seed = seed;
         this.baseCps = Math.max(0.1, Math.min(MAX_CPS, baseCps));
         this.typosEnabled = typosEnabled;
-        this.errorRate = typosEnabled ? errorRate : 0;
-        this.pauseStyle = validPauseStyle(pauseStyle) ? pauseStyle : PAUSES_BALANCED;
+        this.errorRate = typosEnabled ? Math.max(0, Math.min(1, errorRate)) : 0;
+        this.pauseChancePercent = Math.max(0, Math.min(100, pauseChancePercent));
+        this.maxPauseSeconds = Math.max(0, Math.min(MAX_PAUSE_SECONDS, maxPauseSeconds));
         rnd = new Random(seed);
     }
 
     static HumanTyper randomProfile(long seed) {
-        return randomProfile(seed, true, PAUSES_BALANCED);
+        return randomProfile(seed, true, DEFAULT_ERROR_PERCENT,
+                DEFAULT_PAUSE_CHANCE_PERCENT, MAX_PAUSE_SECONDS);
     }
 
     static HumanTyper randomProfile(long seed, boolean typosEnabled, int pauseStyle) {
-        Random profile = new Random(seed ^ 0x5deece66dL);
-        double errorRate = (0.01 + profile.nextDouble() * 0.03) * 1.10;
-        return new HumanTyper(seed, 2.0 + profile.nextDouble() * 1.5,
-                errorRate, typosEnabled, pauseStyle);
+        if (pauseStyle == PAUSES_NONE) {
+            return randomProfile(seed, typosEnabled, DEFAULT_ERROR_PERCENT, 0, 0);
+        }
+        int maxPause = pauseStyle == PAUSES_SHORT ? 15 : MAX_PAUSE_SECONDS;
+        return randomProfile(seed, typosEnabled, DEFAULT_ERROR_PERCENT,
+                DEFAULT_PAUSE_CHANCE_PERCENT, maxPause);
     }
 
-    private static boolean validPauseStyle(int style) {
-        return style == PAUSES_BALANCED || style == PAUSES_SHORT || style == PAUSES_NONE;
+    static HumanTyper randomProfile(long seed, boolean typosEnabled, int errorPercent,
+                                    int pauseChancePercent, int maxPauseSeconds) {
+        Random profile = new Random(seed ^ 0x5deece66dL);
+        double baseCps = 2.0 + profile.nextDouble() * 1.5;
+        double errorRate = Math.max(0, Math.min(MAX_ERROR_PERCENT, errorPercent)) / 100.0;
+        return new HumanTyper(seed, baseCps, errorRate, typosEnabled,
+                pauseChancePercent, maxPauseSeconds);
     }
 
     int plannedTypoEvents() { return plannedTypoEvents; }
@@ -119,8 +134,8 @@ final class HumanTyper {
             boolean forcedOpportunity = sincePause >= nextPauseAt + 300;
             if (pauseOpportunity && (isStructuralBoundary(text, i) || forcedOpportunity)) {
                 // Prefer a code boundary, but never let a long line defer the next opportunity indefinitely.
-                double pauseChance = 0.50 + 0.05 * progress;
-                if (pauseStyle != PAUSES_NONE && rnd.nextDouble() < pauseChance) {
+                double pauseChance = maxPauseSeconds == 0 ? 0 : pauseChancePercent / 100.0;
+                if (pauseChance > 0 && rnd.nextDouble() < pauseChance) {
                     steps.add(new Step(PAUSE, '\0', pauseDurationMs(), false));
                     plannedAutomaticPauses++;
                     burstLeft = 0;
@@ -198,16 +213,20 @@ final class HumanTyper {
     }
 
     private long pauseDurationMs() {
+        long max = maxPauseSeconds * 1000L;
+        if (max <= 0) return 0;
         int roll = rnd.nextInt(100);
-        if (pauseStyle == PAUSES_SHORT) {
-            if (roll < 70) return rnd.nextInt(3001);           // Common 0–3 s.
-            if (roll < 95) return 3000 + rnd.nextInt(5001);   // Sometimes 3–8 s.
-            return 8000 + rnd.nextInt(7001);                  // Rare 8–15 s.
-        }
-        if (roll < 65) return rnd.nextInt(8001);               // Common brief pause: 0–8 s.
-        if (roll < 90) return 8000 + rnd.nextInt(17001);      // Sometimes 8–25 s.
-        if (roll < 98) return 25000 + rnd.nextInt(35001);     // Occasionally 25–60 s.
-        return 60000 + rnd.nextInt(60001);                    // Rare long pause: 60–120 s.
+        long commonEnd = max * 8 / 120;
+        long mediumEnd = max * 25 / 120;
+        long occasionalEnd = max * 60 / 120;
+        long duration;
+        if (roll < 65) duration = rnd.nextInt((int) commonEnd + 1);
+        else if (roll < 90) duration = commonEnd
+                + rnd.nextInt((int) (mediumEnd - commonEnd) + 1);
+        else if (roll < 98) duration = mediumEnd
+                + rnd.nextInt((int) (occasionalEnd - mediumEnd) + 1);
+        else duration = occasionalEnd + rnd.nextInt((int) (max - occasionalEnd) + 1);
+        return Math.max(1, duration);
     }
 
     private static double progressAt(int index, int length) {
