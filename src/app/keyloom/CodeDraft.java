@@ -2,7 +2,7 @@ package app.keyloom;
 
 /** Keep the reviewed text and the text sent into the focused keyboard-app field identical. */
 final class CodeDraft {
-    static final int LIMIT = 16000;
+    static final int LIMIT = 100000;
 
     private CodeDraft() {}
 

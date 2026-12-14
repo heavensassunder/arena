@@ -7,6 +7,7 @@ import org.json.JSONObject;
 public final class GeminiTest {
     public static void main(String[] args) throws Exception {
         assert GeminiClient.validModel(GeminiClient.DEFAULT_MODEL);
+        assert !GeminiClient.validModel(null);
         assert !GeminiClient.validModel("gemini-model?key=other");
         assert !GeminiClient.validModel("gemini-test/elsewhere");
         assert !GeminiClient.validKey("sample-1234567\r\nAnother: header");
@@ -18,6 +19,8 @@ public final class GeminiTest {
         assert messages.getJSONObject(0).getString("role").equals("user");
         assert messages.getJSONObject(0).getJSONArray("parts").getJSONObject(0)
                 .getString("text").equals(prompt);
+        assert request.getJSONObject("generationConfig").getInt("maxOutputTokens")
+                == GeminiClient.MAX_OUTPUT_TOKENS;
 
         JSONArray pieces = new JSONArray()
                 .put(new JSONObject().put("thought", true).put("text", "Not part of the draft"))

@@ -6,6 +6,9 @@ final class DraftSize {
     static final int MINUTES_30 = 1;
     static final int HOUR_1 = 2;
     static final int HOURS_2 = 3;
+    static final int HOURS_3 = 4;
+    static final int HOURS_4 = 5;
+    static final int HOURS_5 = 6;
 
     private DraftSize() {}
 
@@ -18,6 +21,12 @@ final class DraftSize {
             case HOURS_2:
                 return sizeInstruction("as close as practical to 15,000 source characters",
                         "roughly 2-hour-size");
+            case HOURS_3:
+                return sizeInstruction("about 22,500 source characters", "roughly 3-hour-size");
+            case HOURS_4:
+                return sizeInstruction("about 30,000 source characters", "roughly 4-hour-size");
+            case HOURS_5:
+                return sizeInstruction("about 37,500 source characters", "roughly 5-hour-size");
             default:
                 return "";
         }

@@ -16,6 +16,7 @@ import javax.net.ssl.HttpsURLConnection;
 /** One explicit generation request. No chat history, automatic retries or key changes. */
 final class GeminiClient {
     static final String DEFAULT_MODEL = "gemini-flash-latest";
+    static final int MAX_OUTPUT_TOKENS = 32768;
     private static final String BASE = "https://generativelanguage.googleapis.com/v1beta/models/";
     private static final String INSTRUCTION = "Write a single, complete, editor-ready source "
             + "snippet for the requested task. Prefer clear names and straightforward, idiomatic "
@@ -32,11 +33,11 @@ final class GeminiClient {
     private volatile boolean cancelled;
 
     static boolean validModel(String model) {
-        return model.matches("gemini-[a-zA-Z0-9][a-zA-Z0-9_.-]{0,99}");
+        return model != null && model.matches("gemini-[a-zA-Z0-9][a-zA-Z0-9_.-]{0,99}");
     }
 
     static boolean validKey(String key) {
-        return key.matches("[a-zA-Z0-9_.-]{12,512}");
+        return key != null && key.matches("[a-zA-Z0-9_.-]{12,512}");
     }
 
     void cancel() {
@@ -54,7 +55,7 @@ final class GeminiClient {
         try {
             if (cancelled) throw new IOException();
             http.setConnectTimeout(15000);
-            http.setReadTimeout(90000);
+            http.setReadTimeout(300000);
             http.setInstanceFollowRedirects(false);
             http.setUseCaches(false);
             http.setRequestMethod("POST");
@@ -92,7 +93,7 @@ final class GeminiClient {
         return new JSONObject()
                 .put("systemInstruction", instructions)
                 .put("contents", new JSONArray().put(user))
-                .put("generationConfig", new JSONObject().put("maxOutputTokens", 8192))
+                .put("generationConfig", new JSONObject().put("maxOutputTokens", MAX_OUTPUT_TOKENS))
                 .toString();
     }
 

@@ -21,6 +21,7 @@ public final class CoreTest {
     }
 
     private static void drafts() {
+        assert CodeDraft.LIMIT == 100000;
         assert CodeDraft.fromGemini("```py\r\ndef f():\r\n\treturn 1\r\n```\n")
                 .equals("def f():\n    return 1");
         assert CodeDraft.fromGemini("   value = '```'\n").equals("   value = '```'");
@@ -43,7 +44,10 @@ public final class CoreTest {
         assert DraftSize.instruction(DraftSize.MINUTES_30).contains("4,500 source characters");
         assert DraftSize.instruction(DraftSize.HOUR_1).contains("9,000 source characters");
         assert DraftSize.instruction(DraftSize.HOURS_2).contains("15,000 source characters");
-        for (int preset = DraftSize.MINUTES_30; preset <= DraftSize.HOURS_2; preset++) {
+        assert DraftSize.instruction(DraftSize.HOURS_3).contains("22,500 source characters");
+        assert DraftSize.instruction(DraftSize.HOURS_4).contains("30,000 source characters");
+        assert DraftSize.instruction(DraftSize.HOURS_5).contains("37,500 source characters");
+        for (int preset = DraftSize.MINUTES_30; preset <= DraftSize.HOURS_5; preset++) {
             assert DraftSize.instruction(preset).contains("not a promise about typing time");
             assert DraftSize.instruction(preset).contains(String.valueOf(CodeDraft.LIMIT));
         }

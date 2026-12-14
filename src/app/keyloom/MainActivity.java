@@ -2,6 +2,11 @@ package app.keyloom;
 
 import android.app.Activity;
 import android.app.AlertDialog;
+import android.content.BroadcastReceiver;
+import android.content.Context;
+import android.content.Intent;
+import android.content.IntentFilter;
+import android.content.SharedPreferences;
 import android.graphics.Typeface;
 import android.os.Bundle;
 import android.text.Editable;
@@ -18,18 +23,23 @@ import android.widget.SeekBar;
 import android.widget.Spinner;
 import android.widget.TextView;
 
-import org.json.JSONException;
-
+import java.io.ByteArrayOutputStream;
 import java.io.File;
+import java.io.FileInputStream;
 import java.io.IOException;
-import java.security.GeneralSecurityException;
 import java.util.Locale;
 import java.util.Random;
 
 public final class MainActivity extends Activity {
     private KeyVault vault;
-    private GeminiClient generation;
+    private boolean generationActive;
+    private boolean generationReceiverRegistered;
     private boolean geminiDraft;
+    private final BroadcastReceiver generationReceiver = new BroadcastReceiver() {
+        @Override public void onReceive(Context context, Intent intent) {
+            syncGenerationState();
+        }
+    };
     private View root;
     private Button connect;
     private Button keys;
@@ -210,10 +220,11 @@ public final class MainActivity extends Activity {
 
     private void generateOrCancel() {
         hideKeyboard();
-        if (generation != null) {
-            generation.cancel();
-            generation = null;
-            setBusy(false);
+        if (generationActive) {
+            Intent cancel = new Intent(this, GeminiGenerationService.class)
+                    .setAction(GeminiGenerationService.ACTION_CANCEL);
+            startService(cancel);
+            message(getString(R.string.generation_cancelling), false);
             return;
         }
         String task = prompt.getText().toString().trim();
@@ -237,44 +248,80 @@ public final class MainActivity extends Activity {
     }
 
     private void generate(String task) {
-        GeminiClient client = new GeminiClient();
-        generation = client;
-        setBusy(true);
         int slot = vault.active();
         String model = vault.model();
         String sizeInstruction = DraftSize.instruction(draftSize.getSelectedItemPosition());
-        new Thread(() -> {
-            String key;
-            try {
-                key = vault.unlock(slot);
-            } catch (GeneralSecurityException | IOException | RuntimeException unrecoverable) {
-                complete(client, null, getString(R.string.key_unavailable));
-                return;
-            }
-            try {
-                complete(client, client.generate(key, model, task + sizeInstruction), null);
-            } catch (GeminiClient.Problem problem) {
-                complete(client, null, problem.getMessage());
-            } catch (IOException networkError) {
-                complete(client, null, getString(R.string.network_failure));
-            } catch (JSONException | RuntimeException malformed) {
-                complete(client, null, getString(R.string.invalid_response));
-            }
-        }, "Gemini request").start();
+        Intent request = new Intent(this, GeminiGenerationService.class)
+                .setAction(GeminiGenerationService.ACTION_START)
+                .putExtra("prompt", task).putExtra("sizeInstruction", sizeInstruction)
+                .putExtra("model", model).putExtra("slot", slot);
+        try {
+            if (android.os.Build.VERSION.SDK_INT >= 26) startForegroundService(request);
+            else startService(request);
+            generationActive = true;
+            setBusy(true);
+        } catch (RuntimeException unavailable) {
+            generationActive = false;
+            setBusy(false);
+            message(getString(R.string.generation_start_failed), true);
+        }
     }
 
-    private void complete(GeminiClient client, String result, String error) {
-        runOnUiThread(() -> {
-            if (client != generation || isDestroyed()) return;
-            generation = null;
-            setBusy(false);
-            if (error != null) {
-                message(error, true);
-            } else {
-                replaceDraft(result, true);
-                message(getString(R.string.generated), false);
+    private void syncGenerationState() {
+        SharedPreferences state = getSharedPreferences(GeminiGenerationService.PREFS, MODE_PRIVATE);
+        boolean active = GeminiGenerationService.isRunningInProcess();
+        if (state.getBoolean(GeminiGenerationService.KEY_RUNNING, false) && !active) {
+            state.edit().putBoolean(GeminiGenerationService.KEY_RUNNING, false)
+                    .putString(GeminiGenerationService.KEY_PENDING_ERROR,
+                            getString(R.string.generation_interrupted)).commit();
+        }
+        generationActive = active;
+        setBusy(active);
+        if (!active) consumeGenerationResult(state);
+    }
+
+    private void consumeGenerationResult(SharedPreferences state) {
+        String error = state.getString(GeminiGenerationService.KEY_PENDING_ERROR, "");
+        if (!error.isEmpty()) {
+            state.edit().putString(GeminiGenerationService.KEY_PENDING_ERROR, "").commit();
+            message(error, true);
+            return;
+        }
+        if (state.getBoolean(GeminiGenerationService.KEY_PENDING_CANCELLED, false)) {
+            state.edit().putBoolean(GeminiGenerationService.KEY_PENDING_CANCELLED, false).commit();
+            message(getString(R.string.generation_cancelled_notification), false);
+            return;
+        }
+        if (!state.getBoolean(GeminiGenerationService.KEY_PENDING_RESULT, false)) return;
+        state.edit().putBoolean(GeminiGenerationService.KEY_PENDING_RESULT, false).commit();
+        String code = readPendingGeneratedDraft();
+        deleteFile(GeminiGenerationService.RESULT_FILE);
+        if (code == null || code.isEmpty() || code.length() > CodeDraft.LIMIT) {
+            message(getString(R.string.background_result_missing), true);
+            return;
+        }
+        new AlertDialog.Builder(this).setTitle(R.string.background_result_title)
+                .setMessage(R.string.background_result_body)
+                .setNegativeButton(R.string.keep_current_draft, null)
+                .setPositiveButton(R.string.load_generated_draft, (dialog, which) -> {
+                    replaceDraft(code, true);
+                    message(getString(R.string.generated), false);
+                }).show();
+    }
+
+    private String readPendingGeneratedDraft() {
+        try (FileInputStream input = openFileInput(GeminiGenerationService.RESULT_FILE);
+             ByteArrayOutputStream output = new ByteArrayOutputStream()) {
+            byte[] chunk = new byte[8192];
+            int read;
+            while ((read = input.read(chunk)) != -1) {
+                if (output.size() + read > CodeDraft.LIMIT * 4) return null;
+                output.write(chunk, 0, read);
             }
-        });
+            return output.toString("UTF-8");
+        } catch (IOException failure) {
+            return null;
+        }
     }
 
     private void setBusy(boolean busy) {
@@ -307,7 +354,7 @@ public final class MainActivity extends Activity {
                 : R.string.draft_count, length));
         findViewById(R.id.clear_draft).setVisibility(length == 0 ? View.INVISIBLE : View.VISIBLE);
         findViewById(R.id.empty_draft).setVisibility(length == 0 && !draft.hasFocus() ? View.VISIBLE : View.GONE);
-        type.setEnabled(generation == null && !draft.getText().toString().trim().isEmpty());
+        type.setEnabled(!generationActive && !draft.getText().toString().trim().isEmpty());
         updateSpeed();
     }
 
@@ -411,14 +458,30 @@ public final class MainActivity extends Activity {
         return String.format(Locale.ROOT, "%d:%02d", seconds / 60, seconds % 60);
     }
 
+    @Override protected void onStart() {
+        super.onStart();
+        IntentFilter filter = new IntentFilter(GeminiGenerationService.ACTION_EVENT);
+        registerReceiver(generationReceiver, filter);
+        generationReceiverRegistered = true;
+        syncGenerationState();
+    }
+
     @Override protected void onResume() {
         super.onResume();
         showActiveKey();
         updateLabLogButton();
+        syncGenerationState();
+    }
+
+    @Override protected void onStop() {
+        if (generationReceiverRegistered) {
+            unregisterReceiver(generationReceiver);
+            generationReceiverRegistered = false;
+        }
+        super.onStop();
     }
 
     @Override protected void onDestroy() {
-        if (generation != null) generation.cancel();
         super.onDestroy();
     }
 }

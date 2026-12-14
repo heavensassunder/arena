@@ -29,12 +29,15 @@
     <string name="prompt">Prompt</string>
     <string name="prompt_hint">Describe the code you need, e.g. a Python function that checks for prime numbers.</string>
     <string name="draft_size_label">Approximate code size</string>
-    <string name="draft_size_note">Presets guide the amount of code, not exact typing time. Gemini may return less, and Keyloom has a 16,000-character limit.</string>
+    <string name="draft_size_note">Presets guide rough code size, not typing time. Keyloom accepts up to 100,000 characters and requests up to 32,768 output tokens; the selected model may support less or return less. Incomplete responses are rejected rather than staged, and larger outputs may use more quota.</string>
     <string-array name="draft_size_options">
         <item>Standard</item>
         <item>Roughly 30-minute size</item>
         <item>Roughly 1-hour size</item>
         <item>Roughly 2-hour size</item>
+        <item>Roughly 3-hour size (about 22,500 characters)</item>
+        <item>Roughly 4-hour size (about 30,000 characters)</item>
+        <item>Roughly 5-hour size (about 37,500 characters)</item>
     </string-array>
     <string name="lab_minutes">about %1$d min</string>
     <string name="lab_hours">about %1$d hr %2$d min</string>
@@ -42,6 +45,21 @@
     <string name="gemini">Gemini</string>
     <string name="generate">Generate</string>
     <string name="generating">Writing…</string>
+    <string name="generating_background">Generating code in the background…</string>
+    <string name="generation_cancelling">Cancelling generation…</string>
+    <string name="generation_finished_notification">Gemini finished. Return to Keyloom to review the draft.</string>
+    <string name="generation_failed_notification">Gemini generation failed. Return to Keyloom for details.</string>
+    <string name="generation_cancelled_notification">Gemini generation cancelled.</string>
+    <string name="generation_notification_channel">Gemini generation</string>
+    <string name="generation_notification_description">Shows when Keyloom is generating code in the background.</string>
+    <string name="generation_interrupted">Android stopped the background generation before it finished. Please try again.</string>
+    <string name="generation_result_save_failed">Gemini finished, but Keyloom could not save the draft locally.</string>
+    <string name="generation_start_failed">Keyloom could not start background generation. Try again while Keyloom is open.</string>
+    <string name="background_result_title">Gemini draft is ready</string>
+    <string name="background_result_body">Generation finished in the background. Replace the current draft with the generated code?</string>
+    <string name="load_generated_draft">Load generated draft</string>
+    <string name="keep_current_draft">Keep current draft</string>
+    <string name="background_result_missing">The generated draft could not be read from local storage.</string>
     <string name="cancel">Cancel</string>
     <string name="draft">Code draft</string>
     <string name="draft_empty">Your editable code will appear here</string>
