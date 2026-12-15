@@ -239,10 +239,44 @@
                     android:layout_width="wrap_content" android:layout_height="wrap_content"
                     android:minWidth="74dp" android:gravity="end" android:textColor="@color/mint" />
             </LinearLayout>
-            <Button
-                android:id="@+id/type" style="@style/Action"
+            <TextView
+                android:id="@+id/hid_status" style="@style/Body"
                 android:layout_width="match_parent" android:layout_height="wrap_content"
-                android:layout_marginTop="4dp" android:text="@string/type_pc" />
+                android:paddingTop="6dp" android:accessibilityLiveRegion="polite"
+                android:text="@string/hid_initial_status" />
+            <LinearLayout
+                android:layout_width="match_parent" android:layout_height="wrap_content"
+                android:orientation="horizontal" android:gravity="center_vertical">
+                <Button android:id="@+id/hid_manage" style="@style/PlainAction"
+                    android:layout_width="match_parent" android:layout_height="wrap_content"
+                    android:text="@string/hid_manage" />
+            </LinearLayout>
+            <LinearLayout
+                android:layout_width="match_parent" android:layout_height="wrap_content"
+                android:orientation="horizontal" android:gravity="center_vertical">
+                <Button android:id="@+id/type" style="@style/Action"
+                    android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1"
+                    android:layout_marginTop="4dp" android:textSize="14sp" android:text="@string/type_pc" />
+                <Button android:id="@+id/hid_type" style="@style/Action"
+                    android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1"
+                    android:layout_marginTop="4dp" android:textSize="14sp" android:text="@string/hid_type" />
+            </LinearLayout>
+            <LinearLayout android:id="@+id/hid_session_controls"
+                android:layout_width="match_parent" android:layout_height="wrap_content"
+                android:orientation="vertical" android:visibility="gone">
+                <TextView android:id="@+id/hid_session_status" style="@style/Body"
+                    android:layout_width="match_parent" android:layout_height="wrap_content"
+                    android:paddingTop="6dp" android:accessibilityLiveRegion="polite" />
+                <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content"
+                    android:orientation="horizontal">
+                    <Button android:id="@+id/hid_pause" style="@style/PlainAction"
+                        android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1"
+                        android:text="@string/hid_pause" />
+                    <Button android:id="@+id/hid_stop" style="@style/PlainAction"
+                        android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1"
+                        android:text="@string/stop" />
+                </LinearLayout>
+            </LinearLayout>
         </LinearLayout>
     </LinearLayout>
 </LinearLayout>

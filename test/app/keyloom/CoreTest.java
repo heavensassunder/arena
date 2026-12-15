@@ -10,6 +10,7 @@ import java.util.concurrent.TimeUnit;
 public final class CoreTest {
     public static void main(String[] args) throws Exception {
         drafts();
+        hidKeymap();
         draftSizePresets();
         complete();
         stopAndFailure();
@@ -17,7 +18,7 @@ public final class CoreTest {
         labPlanAndLog();
         labControlsAndSkip();
         labFatigueAndShiftTiming();
-        System.out.println("Passed: draft preflight, ordinary typing, stop/failure/pause, and Lab Mode controls/plan/log/fatigue");
+        System.out.println("Passed: draft preflight, HID key mapping, ordinary typing, stop/failure/pause, and Lab Mode controls/plan/log/fatigue");
     }
 
     private static void drafts() {
@@ -37,6 +38,29 @@ public final class CoreTest {
                 throw new AssertionError("Unreviewed input was accepted");
             } catch (IllegalArgumentException expected) { /* rejected before any output */ }
         }
+    }
+
+    private static void hidKeymap() {
+        HidKeyboardEncoder.Stroke lower = HidKeyboardEncoder.forCharacter('a', false);
+        assert lower != null && lower.modifier == 0 && lower.usage == 0x04;
+        HidKeyboardEncoder.Stroke upper = HidKeyboardEncoder.forCharacter('A', false);
+        assert upper != null && upper.modifier == HidKeyboardEncoder.MOD_LEFT_SHIFT && upper.usage == 0x04;
+        HidKeyboardEncoder.Stroke capsLower = HidKeyboardEncoder.forCharacter('a', true);
+        assert capsLower != null && capsLower.modifier == HidKeyboardEncoder.MOD_LEFT_SHIFT;
+        HidKeyboardEncoder.Stroke capsUpper = HidKeyboardEncoder.forCharacter('A', true);
+        assert capsUpper != null && capsUpper.modifier == 0;
+        HidKeyboardEncoder.Stroke brace = HidKeyboardEncoder.forCharacter('{', false);
+        assert brace != null && brace.modifier == HidKeyboardEncoder.MOD_LEFT_SHIFT && brace.usage == 0x2f;
+        HidKeyboardEncoder.Stroke newline = HidKeyboardEncoder.forCharacter('\n', false);
+        assert newline != null && newline.usage == HidKeyboardEncoder.KEY_ENTER;
+        for (char c = 0x20; c <= 0x7e; c++) {
+            assert HidKeyboardEncoder.forCharacter(c, false) != null : "No direct-HID mapping for U+"
+                    + Integer.toHexString(c);
+        }
+        assert HidKeyboardEncoder.forCharacter('\t', false) == null;
+        assert HidKeyboardEncoder.forCharacter('é', false) == null;
+        assert HidKeyboardEncoder.keyboardReport(2, 4).length == 8;
+        assert HidKeyboardEncoder.emptyKeyboardReport().length == 8;
     }
 
     private static void draftSizePresets() {

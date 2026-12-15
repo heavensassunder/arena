@@ -143,4 +143,54 @@
     <string name="key_note">Choose keys manually. Generation stops if the project reaches its quota.</string>
     <string name="save">Save</string>
 
+    <string name="hid_initial_status">Direct Bluetooth can act as a keyboard. Pair and select computer targets below.</string>
+    <string name="hid_status_unsupported">Direct Bluetooth requires Android 9 or later and a phone that exposes HID Device support. The existing keyboard-app route remains available.</string>
+    <string name="hid_status_no_adapter">This phone does not report a Bluetooth adapter.</string>
+    <string name="hid_status_disabled">Bluetooth is off. Turn it on to use Direct Bluetooth.</string>
+    <string name="hid_permission_required">Bluetooth access is unavailable. Check Android’s app-permission settings, then try again.</string>
+    <string name="hid_status_loading">Checking this phone’s Bluetooth HID support…</string>
+    <string name="hid_status_unregistered">Direct HID is not registered yet. Pair or reconnect a computer while Keyloom is visible.</string>
+    <string name="hid_status_ready">Direct HID ready · %1$d connected · %2$d selected. Keep Keyloom visible.</string>
+    <string name="hid_status_no_selection">%1$d computer(s) connected, but none selected for output. Choose targets in Computers.</string>
+    <string name="hid_manage">Computers</string>
+    <string name="hid_mouse">Mouse pad</string>
+    <string name="hid_type">Direct HID</string>
+    <string name="hid_manage_title">Bluetooth computer targets</string>
+    <string name="hid_manage_help" formatted="false">Pair computers from their Bluetooth settings while Keyloom is visible. Select one or more computers; Keyloom attempts to send the same keyboard input to every selected computer that shows Connected. There is no two-computer app limit, but Android or phone firmware may limit simultaneous HID hosts. Selecting one computer sends only to that computer; connecting it does not automatically disconnect other hosts. Keyloom cannot inspect a computer’s focused window.</string>
+    <string name="hid_pair_computer">Pair another computer</string>
+    <string name="hid_pairing_help">Keep Keyloom visible, turn on Bluetooth pairing on the computer, then tap Pair another computer and approve Android’s discoverability prompt. Choose this phone from the computer’s Bluetooth list. Pairing may require retrying if the phone’s Bluetooth firmware does not expose HID Device.</string>
+    <string name="hid_connect_selected">Connect selected</string>
+    <string name="hid_disconnect_selected">Disconnect selected</string>
+    <string name="hid_done">Done</string>
+    <string name="hid_no_bonded">No paired Bluetooth computers found. Pair from a computer’s Bluetooth settings first.</string>
+    <string name="hid_connected">Connected</string>
+    <string name="hid_not_connected">Not connected</string>
+    <string name="hid_no_selection">Select at least one paired computer.</string>
+    <string name="hid_connect_requested">Requested a connection to %1$d selected computer(s). Check which ones report Connected before sending.</string>
+    <string name="hid_disconnect_requested">Requested disconnection from the selected computer(s).</string>
+    <string name="hid_pair_not_ready">Bluetooth HID is still initializing. Wait a moment, then try Pair again.</string>
+    <string name="hid_pair_failed">Keyloom could not register as a Bluetooth HID device on this phone.</string>
+    <string name="hid_pair_discoverable">Approve Android’s prompt, then choose this phone in the computer’s Bluetooth pairing screen. Keep Keyloom visible.</string>
+    <string name="hid_enable_failed">Bluetooth was not enabled, so no connection was started.</string>
+    <string name="hid_no_targets">No selected computer is currently connected. Open Computers and connect a target first.</string>
+    <string name="hid_review_title">Review direct Bluetooth send?</string>
+    <string name="hid_preflight">DIRECT BLUETOOTH TARGETS: %1$s.\n\nEvery selected computer receives the same key input. Confirm the intended editor is focused on each computer. Keyloom cannot inspect the PC, confirm focus, or verify delivery; a disconnect can leave a partial draft.\n\n%3$s\n\n%2$s</string>
+    <string name="hid_start">Start direct typing</string>
+    <string name="hid_layout_note">Direct HID uses a US keyboard mapping. For reliable code, use the English (US) layout on every PC. Non-ASCII characters are rejected.</string>
+    <string name="hid_lab_unavailable">Direct HID currently supports ordinary reviewed typing only. Turn off Lab Mode or use the existing keyboard-app route.</string>
+    <string name="hid_session_countdown">Starting direct Bluetooth typing in %1$d… Confirm focus on: %2$s.</string>
+    <string name="hid_session_typing">Direct Bluetooth · %1$d / %2$d key actions sent. Keyloom cannot verify PC input.</string>
+    <string name="hid_session_paused">Direct Bluetooth paused. Confirm PC focus before resuming.</string>
+    <string name="hid_session_stopping">Stopping direct Bluetooth typing… A partial draft may remain.</string>
+    <string name="hid_session_complete">Keyloom finished sending reports. Check each selected PC; delivery is not confirmed.</string>
+    <string name="hid_session_stopped">Direct Bluetooth stopped. Check each PC for a partial draft.</string>
+    <string name="hid_session_failed">Direct Bluetooth stopped after a send error. Check each PC; drafts may be partial.</string>
+    <string name="hid_pause">Pause</string>
+    <string name="hid_mouse_title">Direct Bluetooth mouse pad</string>
+    <string name="hid_mouse_help">Move one finger to move the pointer, tap to left-click, and use two fingers to scroll. Mouse actions go to every selected connected PC.</string>
+    <string name="hid_left_click">Left click</string>
+    <string name="hid_right_click">Right click</string>
+    <string name="hid_mouse_target">Mouse controls will affect: %1$s. Keyloom cannot verify which window is focused.</string>
+    <string name="hid_mouse_send">Open mouse pad</string>
+
 </resources>

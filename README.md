@@ -1,8 +1,8 @@
 # Keyloom
 
-Keyloom generates an editable code draft with Gemini, then offers it through a normal Android input method. Use it with a Bluetooth keyboard app that is already paired with your computer: focus that app's text-entry field, select Keyloom as the phone keyboard, and explicitly start the reviewed draft. This lets the app run on older tablets such as Android 8.1 without trying to make Android itself implement Bluetooth HID.
+Keyloom generates an editable code draft with Gemini, then offers two delivery paths. The existing path uses Keyloom as a normal Android input method with a separate Bluetooth keyboard app you have tested. The optional **Direct Bluetooth HID** path makes a supported Android phone act as a Bluetooth keyboard from Keyloom itself, with saved computer pairings and explicit output-target selection.
 
-Keyloom is a native Java app (`app.keyloom`), minimum API 27 (Android 8.1). It uses the Android framework directly: no Gradle, Android Studio, overlay, Accessibility service, clipboard bridge, or PC companion is required. Bluetooth connectivity is provided by the separate keyboard app you choose and have tested.
+Keyloom is a native Java app (`app.keyloom`), minimum API 27 (Android 8.1). It uses the Android framework directly: no Gradle, Android Studio, overlay, Accessibility service, clipboard bridge, or PC companion is required. Direct HID requires Android API 28+ and a phone firmware that exposes the HID Device profile; the original input-method route remains available on older devices and as a fallback.
 
 ## Install from GitHub in Termux
 
@@ -16,16 +16,27 @@ Then download and run the installer from the Keyloom branch (not the unrelated d
 
 ```bash
 curl --retry 5 -fsSL -H 'Accept: application/vnd.github.raw+json' \
-  'https://api.github.com/repos/heavensassunder/arena/contents/install-termux.sh?ref=arena%2Fbb3569fc-arena' \
+  'https://api.github.com/repos/heavensassunder/arena/contents/install-termux.sh?ref=arena%2Ff0f0ae9f-arena' \
   -o "$HOME/install-termux.sh" &&
 bash "$HOME/install-termux.sh"
 ```
 
-The installer checks for Android API 27+, installs the Termux build tools, clones `arena/bb3569fc-arena` into `~/keyloom-git`, runs the offline tests, builds and verifies `~/keyloom-git/build/Keyloom.apk`, then opens Android's package installer. Confirm **Install** and allow installs from Termux if Android asks. No source ZIP is needed.
+The installer checks for Android API 27+, installs the Termux build tools, clones `arena/f0f0ae9f-arena` into `~/keyloom-git`, runs the offline tests, builds and verifies `~/keyloom-git/build/Keyloom.apk`, then opens Android's package installer. Confirm **Install** and allow installs from Termux if Android asks. No source ZIP is needed.
 
 If the version check is unclear, run `bash ~/install-termux.sh --check`; it prints the Android release and API values it detects. Android 8.1 is API 27. For updates, run `bash ~/install-termux.sh` again. The installer only fast-forwards a clean checkout of the expected branch and reuses its local signing identity.
 
-## Set up the Bluetooth keyboard app
+## Direct Bluetooth HID (experimental)
+
+Direct HID is an optional output path for Android API 28+ phones whose Bluetooth firmware exposes Android's HID Device profile. Keyloom registers a combined keyboard-and-mouse HID profile, asks Android to make the phone discoverable during pairing, and sends keyboard reports directly to connected hosts. Mouse/touchpad controls are hidden while the keyboard path is validated. Some phone vendors disable or restrict this profile, so the feature must be tested on the exact phone and computers before relying on it.
+
+1. Keep Keyloom open and visible. Tap **Computers** → **Pair another computer**, approve Android's discoverability prompt, then use the computer's Bluetooth settings to pair with the phone. Repeat for each computer. You can also use **Connect selected** and **Disconnect selected** in Keyloom.
+2. In **Computers**, select any number of bonded targets. Keyloom attempts to send the same keyboard input to every selected computer that is actually connected; there is no two-computer app cap. The phone or Android firmware may still limit simultaneous HID connections, so use the connection list as the source of truth. Select one target to send only to that computer; **Connect selected** does not automatically disconnect other hosts.
+3. Mouse/touchpad controls are intentionally hidden until the keyboard HID path is validated.
+4. Review the draft and tap **Direct HID**. The confirmation names the selected connected computers; check that the intended editor is focused on each before starting. Keyloom sends standard keyboard reports and cannot inspect the computer, verify focus, or confirm delivery. Disconnects or host-side input handling can leave a partial or altered draft. Test a short sample in a blank editor first; never use it in a terminal or password field.
+
+Direct HID maps printable ASCII to a US keyboard layout, uses Enter for line breaks, and rejects non-ASCII input. Set each PC to English (US); the host must report its Caps Lock LED state for upper/lowercase mapping to match. Lab Mode is not available on the direct path. The HID registration is not a background service: Android can unregister a HID app when it is no longer foreground, so keep Keyloom visible. A direct transfer is stopped if Keyloom leaves the foreground. The existing input-method route remains available as a fallback.
+
+## Existing input-method route
 
 1. Open your Bluetooth Keyboard & Mouse app, connect it to the PC, and use its text-input field to confirm ordinary Gboard text reaches the PC.
 2. In Keyloom, tap **Keyboard setup**. Enable Keyloom in Android's input-method settings. Android will display its standard warning for third-party keyboards; review it and enable Keyloom only if you trust this app. Keyloom's input method sends the locally staged draft to the focused text field and does not make network requests.
@@ -45,7 +56,7 @@ For code fidelity, use the English (US) layout on the PC and disable VS Code aut
 
 To use code you already have, tap **Import file** beside the draft heading and choose a text-based source file (for example `.py`, `.html`, or `.js`) from Android's file picker. Importing replaces a non-empty draft only after confirmation. The selected file is read into the editable draft; it is not uploaded by Keyloom. Newlines and tabs are normalized for typing, and the same 100,000-character limit and review/preflight checks apply. The picker may also show cloud-backed document providers, which can retrieve a file through that provider.
 
-Keys are stored locally using AES-GCM with an Android Keystore key, not embedded in the APK. Android backup is disabled. The input-method handoff stores the prepared code locally in the app's private preferences; it is removed after a completed send.
+Keys are stored locally using AES-GCM with an Android Keystore key, not embedded in the APK. Android backup is disabled. For the existing input-method route, the prepared code is stored locally in the app's private preferences and removed after a completed send. Direct HID sends from the reviewed draft in memory and does not upload it.
 
 **Lab Mode** is an optional, visibly labeled demo setting in the same app and is off by default. For a controlled demo on your own PC/AI, check **Lab Mode · synthetic demo** before preparing the reviewed draft, then review the plan confirmation showing estimated active time, automatic-rest count, the configured probabilities and planned simulated typo/correction counts. The **Mistake probability** slider ranges from 0% to 10% per eligible letter (default 3%); eligible letters are separated by at least 12 characters between typo events. Select **Verbatim-only** to prohibit simulated alterations. The **Automatic rest probability** slider ranges from 0% to 100% (default 50%) per code-boundary opportunity; opportunities are considered after roughly 250–600 characters, with a fallback so long lines cannot defer them indefinitely. The **Maximum automatic rest duration** slider ranges from zero to 120 seconds (default 120); zero disables automatic rests. Rest durations are randomized up to this maximum. Manual Pause/Resume and Stop remain available, with **Skip this pause** during an automatic rest. Lab Mode uses a randomized 2–3.5 characters-per-second baseline with a hard 3.5 CPS per-character ceiling. An 8% fatigue slowdown accrues across the draft. A capital letter after a non-capital character adds a 150–400 ms Shift-transition delay. The keyboard shows this exact plan's estimate (including random delays and automatic rests) and a live estimate of planned time remaining; manual pauses, the start countdown and device/app overhead are excluded. Estimates are not timing guarantees. A private CSV ground-truth log is written to Keyloom's app-private files after a Lab Mode run ends; it includes the reviewed draft (Base64), profile seed, planned configuration and timestamped actions with planned and actual waits and whether automatic rests were skipped. Base64 is encoding, not encryption. Use **Delete local Lab Mode logs** in the app to remove these logs. Keep the device private. This is a synthetic demo, not a way to conceal AI assistance; use AI only where permitted. With Lab Mode off, the original accurate fixed-speed typing behavior is unchanged.
 

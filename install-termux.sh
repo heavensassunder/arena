@@ -3,7 +3,7 @@
 set -euo pipefail
 
 repo='https://github.com/heavensassunder/arena.git'
-branch='arena/bb3569fc-arena'
+branch='arena/f0f0ae9f-arena'
 checkout="$HOME/keyloom-git"
 
 fail() {
