@@ -8,6 +8,7 @@ import android.content.Intent;
 import android.content.IntentFilter;
 import android.content.SharedPreferences;
 import android.graphics.Typeface;
+import android.net.Uri;
 import android.os.Bundle;
 import android.text.Editable;
 import android.text.TextWatcher;
@@ -28,10 +29,14 @@ import java.io.ByteArrayOutputStream;
 import java.io.File;
 import java.io.FileInputStream;
 import java.io.IOException;
+import java.io.InputStream;
+import java.io.InputStreamReader;
+import java.nio.charset.StandardCharsets;
 import java.util.Locale;
 import java.util.Random;
 
 public final class MainActivity extends Activity {
+    private static final int REQUEST_IMPORT_FILE = 4102;
     private KeyVault vault;
     private boolean generationActive;
     private boolean generationReceiverRegistered;
@@ -133,6 +138,7 @@ public final class MainActivity extends Activity {
             replaceDraft(getString(R.string.sample_code), false);
             message(getString(R.string.sample_loaded), false);
         });
+        findViewById(R.id.import_file).setOnClickListener(v -> openFilePicker());
         findViewById(R.id.clear_draft).setOnClickListener(v -> new AlertDialog.Builder(this)
                 .setTitle(R.string.clear_question)
                 .setNegativeButton(R.string.cancel, null)
@@ -169,6 +175,73 @@ public final class MainActivity extends Activity {
     private void hideKeyboard() {
         root.requestFocus();
         getSystemService(InputMethodManager.class).hideSoftInputFromWindow(root.getWindowToken(), 0);
+    }
+
+    private void openFilePicker() {
+        hideKeyboard();
+        Intent picker = new Intent(Intent.ACTION_OPEN_DOCUMENT);
+        picker.addCategory(Intent.CATEGORY_OPENABLE);
+        picker.setType("*/*");
+        picker.putExtra(Intent.EXTRA_MIME_TYPES, new String[]{
+                "text/*", "application/javascript", "application/x-javascript",
+                "application/x-python", "application/json", "application/xml",
+                "application/xhtml+xml"});
+        try {
+            startActivityForResult(Intent.createChooser(picker, getString(R.string.import_file_title)),
+                    REQUEST_IMPORT_FILE);
+        } catch (RuntimeException unavailable) {
+            message(getString(R.string.import_failed), true);
+        }
+    }
+
+    @Override protected void onActivityResult(int requestCode, int resultCode, Intent data) {
+        super.onActivityResult(requestCode, resultCode, data);
+        if (requestCode != REQUEST_IMPORT_FILE || resultCode != RESULT_OK || data == null) return;
+        Uri uri = data.getData();
+        if (uri == null) {
+            message(getString(R.string.import_failed), true);
+            return;
+        }
+        if (draft.length() > 0) {
+            new AlertDialog.Builder(this).setTitle(R.string.replace_question)
+                    .setMessage(R.string.import_replace_notice)
+                    .setNegativeButton(R.string.cancel, null)
+                    .setPositiveButton(R.string.import_file, (dialog, which) -> importTextFile(uri))
+                    .show();
+        } else {
+            importTextFile(uri);
+        }
+    }
+
+    private void importTextFile(Uri uri) {
+        StringBuilder content = new StringBuilder();
+        try (InputStream input = getContentResolver().openInputStream(uri)) {
+            if (input == null) throw new IOException("No readable content stream");
+            InputStreamReader reader = new InputStreamReader(input, StandardCharsets.UTF_8);
+            char[] chunk = new char[8192];
+            int read;
+            while ((read = reader.read(chunk)) != -1) {
+                if (content.length() + read > CodeDraft.LIMIT * 4) {
+                    message(getString(R.string.import_too_large, CodeDraft.LIMIT), true);
+                    return;
+                }
+                content.append(chunk, 0, read);
+            }
+        } catch (IOException | RuntimeException failure) {
+            message(getString(R.string.import_failed), true);
+            return;
+        }
+        String code = CodeDraft.forTyping(content.toString());
+        if (code.isEmpty()) {
+            message(getString(R.string.import_empty), true);
+            return;
+        }
+        if (code.length() > CodeDraft.LIMIT) {
+            message(getString(R.string.import_too_large, CodeDraft.LIMIT), true);
+            return;
+        }
+        replaceDraft(code, false);
+        message(getString(R.string.import_success, code.length()), false);
     }
 
     private void openInputSettings() {
@@ -365,6 +438,7 @@ public final class MainActivity extends Activity {
         draft.setEnabled(!busy);
         findViewById(R.id.clear_draft).setEnabled(!busy);
         findViewById(R.id.sample).setEnabled(!busy);
+        findViewById(R.id.import_file).setEnabled(!busy);
         findViewById(R.id.generating).setVisibility(busy ? View.VISIBLE : View.GONE);
         ((TextView) findViewById(R.id.provider)).setText(busy ? R.string.generating : R.string.gemini);
         generate.setText(busy ? R.string.cancel : R.string.generate);

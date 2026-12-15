@@ -66,6 +66,13 @@
     <string name="try_sample">Try a sample</string>
     <string name="sample_code" formatted="false">"# Keyloom keyboard test\ndef greet(name):\n    return f\"Hello, {name}!\""</string>
     <string name="sample_loaded">Offline sample loaded. Review it, then prepare it for your Bluetooth keyboard app.</string>
+    <string name="import_file">Import file</string>
+    <string name="import_file_title">Choose a text-based code file</string>
+    <string name="import_replace_notice">Importing a file will replace the current draft.</string>
+    <string name="import_success">Imported %1$d characters into the draft. Review it before preparing.</string>
+    <string name="import_failed">Could not read that file. Choose a readable text file.</string>
+    <string name="import_empty">The selected file is empty.</string>
+    <string name="import_too_large">The selected file exceeds the %1$d-character draft limit.</string>
     <string name="draft_description">Editable code. Review every line before typing.</string>
     <string name="draft_count">%1$d chars</string>
     <string name="draft_ai_count">Gemini · %1$d chars</string>
