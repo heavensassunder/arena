@@ -56,6 +56,7 @@ public final class MainActivity extends Activity {
     private static final int REQUEST_BLUETOOTH_PERMISSIONS = 4105;
     private static final int REQUEST_BLUETOOTH_PERMISSION_COUNT = 2;
     private final Handler mainHandler = new Handler(Looper.getMainLooper());
+    private final Runnable draftStateSaveTask = () -> saveDraftState(false);
     private KeyVault vault;
     private DirectBluetoothHid hidController;
     private boolean bluetoothReceiverRegistered;
@@ -178,7 +179,15 @@ public final class MainActivity extends Activity {
         updateLabOptionsVisibility();
         updateLabLogButton();
         vault = new KeyVault(this);
-        geminiDraft = state != null && state.getBoolean("geminiDraft");
+        SharedPreferences draftState = getPreferences(MODE_PRIVATE);
+        geminiDraft = state != null && state.containsKey("geminiDraft")
+                ? state.getBoolean("geminiDraft") : draftState.getBoolean("geminiDraft", false);
+        boolean hasSavedDraft = draftState.contains("draftText");
+        String savedDraft = hasSavedDraft ? draftState.getString("draftText", "")
+                : getSharedPreferences("keyboard", MODE_PRIVATE).getString("draft", "");
+        draft.setText(savedDraft == null ? "" : savedDraft);
+        if (!hasSavedDraft && savedDraft != null && !savedDraft.isEmpty())
+            persistDraftState(savedDraft, geminiDraft, true);
         connect.setText(R.string.keyboard_setup);
         connect.setCompoundDrawablesRelativeWithIntrinsicBounds(R.drawable.ic_key, 0, 0, 0);
         connect.setOnClickListener(v -> openInputSettings());
@@ -201,8 +210,9 @@ public final class MainActivity extends Activity {
         draft.addTextChangedListener(new TextWatcher() {
             @Override public void onTextChanged(CharSequence text, int start, int before, int added) {
                 if (text.length() == 0) geminiDraft = false;
-                android.content.SharedPreferences staged = getSharedPreferences("keyboard", MODE_PRIVATE);
-                if (staged.contains("draft")) staged.edit().remove("draft").apply();
+                String editableDraft = text.toString();
+                scheduleDraftStateSave();
+                invalidatePreparedDraftIfReplaced(editableDraft);
                 feedback.setVisibility(View.GONE);
                 updateEditor();
             }
@@ -521,10 +531,52 @@ public final class MainActivity extends Activity {
     private void replaceDraft(String code, boolean fromGemini) {
         geminiDraft = fromGemini;
         draft.setText(code);
+        scheduleDraftStateSave();
         draft.setSelection(0);
         ScrollView viewport = findViewById(R.id.workspace_scroll);
         View heading = (View) findViewById(R.id.draft_heading).getParent();
         viewport.post(() -> viewport.smoothScrollTo(0, code.isEmpty() ? 0 : heading.getTop()));
+    }
+
+    private void scheduleDraftStateSave() {
+        mainHandler.removeCallbacks(draftStateSaveTask);
+        mainHandler.postDelayed(draftStateSaveTask, 400);
+    }
+
+    private void saveDraftState(boolean synchronous) {
+        if (draft == null) return;
+        persistDraftState(draft.getText().toString(), geminiDraft, synchronous);
+    }
+
+    private boolean persistDraftState(String text, boolean fromGemini, boolean synchronous) {
+        SharedPreferences.Editor saved = getPreferences(MODE_PRIVATE).edit()
+                .putString("draftText", text).putBoolean("geminiDraft", fromGemini);
+        if (synchronous) return saved.commit();
+        saved.apply();
+        return true;
+    }
+
+    private void flushDraftState() {
+        mainHandler.removeCallbacks(draftStateSaveTask);
+        saveDraftState(true);
+    }
+
+    private void invalidatePreparedDraftIfReplaced(String editableDraft) {
+        SharedPreferences staged = getSharedPreferences("keyboard", MODE_PRIVATE);
+        if (!staged.contains("draft")) return;
+        String prepared = staged.getString("draft", null);
+        if (editableDraft.isEmpty()
+                || DraftRetention.preparedDraftWasReplaced(prepared, editableDraft)) {
+            clearPreparedDraft(staged);
+        }
+    }
+
+    private void clearPreparedDraft(SharedPreferences staged) {
+        staged.edit().remove("draft").remove("labMode").remove("labSeed")
+                .remove("labEstimateMs").remove("labTyposEnabled").remove("labPauseStyle")
+                .remove("labErrorPercent").remove("labPauseChancePercent")
+                .remove("labMaxPauseSeconds").remove("labTypoEvents").remove("labCorrectedTypos")
+                .remove("labUncorrectedTypos").remove("labAutoPauses").commit();
     }
 
     private void updateEditor() {
@@ -1217,12 +1269,17 @@ public final class MainActivity extends Activity {
 
     @Override protected void onSaveInstanceState(Bundle out) {
         out.putBoolean("geminiDraft", geminiDraft);
+        flushDraftState();
         super.onSaveInstanceState(out);
     }
 
     private void stage(String text, int rate, boolean lab, long seed, long estimate,
                        boolean typosEnabled, int errorPercent, int pauseChancePercent,
                        int maxPauseSeconds, int typoEvents, int corrected, int uncorrected, int autoPauses) {
+        if (!persistDraftState(text, geminiDraft, true)) {
+            message(getString(R.string.draft_stage_failed), true);
+            return;
+        }
         android.content.SharedPreferences.Editor staged = getSharedPreferences("keyboard", MODE_PRIVATE).edit()
                 .putString("draft", text).putInt("speed", rate).putBoolean("labMode", lab);
         if (lab) {
@@ -1238,7 +1295,10 @@ public final class MainActivity extends Activity {
                     .remove("labMaxPauseSeconds").remove("labTypoEvents").remove("labCorrectedTypos")
                     .remove("labUncorrectedTypos").remove("labAutoPauses");
         }
-        staged.apply();
+        if (!staged.commit()) {
+            message(getString(R.string.draft_stage_failed), true);
+            return;
+        }
         message(getString(R.string.draft_staged), false);
     }
 
@@ -1276,6 +1336,11 @@ public final class MainActivity extends Activity {
             if (hidController.wantsRegistration()) hidController.ensureRegistered();
         }
         updateHidStatus();
+    }
+
+    @Override protected void onPause() {
+        flushDraftState();
+        super.onPause();
     }
 
     @Override protected void onStop() {

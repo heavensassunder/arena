@@ -273,16 +273,7 @@ public final class KeyloomIme extends InputMethodService {
         updateSkipPauseControl(current);
     }
 
-    private void discardStagedDraft() {
-        getSharedPreferences("keyboard", MODE_PRIVATE).edit().remove("draft").remove("labMode")
-                .remove("labSeed").remove("labEstimateMs").remove("labTyposEnabled")
-                .remove("labPauseStyle").remove("labErrorPercent").remove("labPauseChancePercent")
-                .remove("labMaxPauseSeconds").remove("labTypoEvents").remove("labCorrectedTypos")
-                .remove("labUncorrectedTypos").remove("labAutoPauses").apply();
-        stagedText = "";
-        stagedLab = false;
-        stagedLabSeed = 0;
-        stagedLabEstimateMs = 0;
+    private void releaseInputReferences() {
         activeConnection = null;
         activeEditor = null;
     }
@@ -315,9 +306,10 @@ public final class KeyloomIme extends InputMethodService {
 
     private void finishAndRelease() {
         session = null;
-        discardStagedDraft();
-        start.setEnabled(false);
+        releaseInputReferences();
+        start.setEnabled(!stagedText.isEmpty());
         pause.setEnabled(false);
+        pause.setText(R.string.pause);
         stop.setEnabled(false);
         skipPauseRow.setVisibility(View.GONE);
         skipPause.setEnabled(false);
@@ -429,11 +421,13 @@ public final class KeyloomIme extends InputMethodService {
 
     @Override public void onDestroy() {
         if (session != null) {
-            session.stop();
-            activeConnection = null;
-            if (session.isLab()) saveLabLog(session);
-            discardStagedDraft();
+            TypingSession current = session;
+            current.stop();
+            releaseInputReferences();
+            if (current.isLab()) saveLabLog(current);
             session = null;
+        } else {
+            releaseInputReferences();
         }
         super.onDestroy();
     }

@@ -10,6 +10,7 @@ import java.util.concurrent.TimeUnit;
 public final class CoreTest {
     public static void main(String[] args) throws Exception {
         drafts();
+        draftRetention();
         hidKeymap();
         draftSizePresets();
         complete();
@@ -38,6 +39,12 @@ public final class CoreTest {
                 throw new AssertionError("Unreviewed input was accepted");
             } catch (IllegalArgumentException expected) { /* rejected before any output */ }
         }
+    }
+
+    private static void draftRetention() {
+        assert !DraftRetention.preparedDraftWasReplaced(null, "editable");
+        assert !DraftRetention.preparedDraftWasReplaced("same", "same");
+        assert DraftRetention.preparedDraftWasReplaced("prepared", "replacement");
     }
 
     private static void hidKeymap() {

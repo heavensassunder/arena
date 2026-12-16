@@ -6,7 +6,8 @@
     <string name="prepare_title">Prepare draft for typing?</string>
     <string name="prepare_draft">Prepare draft</string>
     <string name="prepare_body">%1$d characters · about %2$s\n\nFirst connect your Bluetooth Keyboard &amp; Mouse app to the PC. Open that app’s text-entry field, switch the phone’s keyboard to Keyloom, and tap Start. Make sure VS Code has a blank file focused on the PC and the English (US) layout selected. To prevent editor-added characters, turn off auto-indent, auto-closing brackets and quotes, format-on-type, and accepting suggestions on Enter in this workspace.\n\nKeyloom can only enter text into the focused phone field. It cannot see which PC window is focused. Do not target a terminal or password field.</string>
-    <string name="draft_staged">Draft prepared. Open the Bluetooth keyboard app, focus its text field, switch to Keyloom, and tap Start.</string>
+    <string name="draft_staged">Prepared draft saved on this device. Open the Bluetooth keyboard app, focus its text field, switch to Keyloom, and tap Start. It stays ready until you clear or change the draft.</string>
+    <string name="draft_stage_failed">Keyloom couldn't save the prepared draft. Check available storage, then prepare it again.</string>
     <string name="ime_name">Keyloom</string>
     <string name="ime_no_draft">No prepared draft. Review code in Keyloom and tap Prepare first.</string>
     <string name="ime_no_text_field">Focus the Bluetooth keyboard app’s text-entry field first.</string>
@@ -18,9 +19,9 @@
     <string name="ime_stopping">Stopping…</string>
     <string name="ime_progress">%1$d / %2$d characters · %3$d chars/s</string>
     <string name="ime_paused">Paused · check the PC cursor before resuming.</string>
-    <string name="ime_stopped">Stopped after %1$d characters. Draft cleared to prevent duplicate typing. Check both screens, then prepare it again if safe.</string>
-    <string name="ime_complete">Entered %1$d characters. Check the PC result.</string>
-    <string name="ime_failed">Input stopped after %1$d characters. Draft cleared to prevent duplicates. Check both screens before preparing again.</string>
+    <string name="ime_stopped">Stopped after %1$d characters. The prepared draft remains available. Check both screens; the PC may contain partial output before starting again.</string>
+    <string name="ime_complete">Entered %1$d characters. The prepared draft remains available; check the PC result before starting it again.</string>
+    <string name="ime_failed">Input stopped after %1$d characters. The prepared draft remains available. Check both screens; output may be partial before retrying.</string>
     <string name="keyboard_picker">Switch</string>
     <string name="start_typing">Start in 3s</string>
     <string name="pause">Pause</string>
@@ -113,10 +114,10 @@
     <string name="lab_typing">LAB DEMO typing into the focused app…</string>
     <string name="lab_paused">LAB DEMO paused · check PC focus before resuming.</string>
     <string name="lab_long_pause">LAB pause · %1$d:%2$02d remaining · about %3$s planned time left. Resume, skip, or stop.</string>
-    <string name="lab_complete">LAB DEMO complete · local log: %1$s</string>
-    <string name="lab_stopped">LAB DEMO stopped · local log: %1$s</string>
-    <string name="lab_failed">LAB DEMO failed · local log: %1$s</string>
-    <string name="lab_log_failed">LAB DEMO ended, but the local ground-truth log could not be saved.</string>
+    <string name="lab_complete">LAB DEMO complete · prepared draft remains; check the PC before retrying. Local log: %1$s</string>
+    <string name="lab_stopped">LAB DEMO stopped · prepared draft remains; check for partial PC output before retrying. Local log: %1$s</string>
+    <string name="lab_failed">LAB DEMO failed · prepared draft remains; check for partial PC output before retrying. Local log: %1$s</string>
+    <string name="lab_log_failed">LAB DEMO ended; the prepared draft remains. Check the PC for partial output; the local log could not be saved.</string>
     <string name="speed">Speed</string>
     <string name="rate">%1$d chars/s</string>
     <string name="type_pc">Prepare for keyboard app</string>
