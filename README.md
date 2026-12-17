@@ -21,7 +21,7 @@ curl --retry 5 -fsSL -H 'Accept: application/vnd.github.raw+json' \
 bash "$HOME/install-termux.sh"
 ```
 
-The installer checks for Android API 27+, installs the Termux build tools, and uses the single checkout at `~/keyloom-git`. It clones there only if the directory is absent; later runs update that same clean checkout in place, run the offline tests, build and verify `~/keyloom-git/build/Keyloom.apk`, then open Android's package installer. Confirm **Install** and allow installs from Termux if Android asks. No parallel source/build directory is created.
+The installer checks for Android API 27+, installs the Termux build tools, and uses the existing checkout at `~/keyloom-update`. It clones there only if the directory is absent; later runs update that same clean checkout in place, run the offline tests, build and verify `~/keyloom-update/build/Keyloom.apk`, then open Android's package installer. Confirm **Install** and allow installs from Termux if Android asks. No parallel source/build directory is created.
 
 If the version check is unclear, run `bash ~/install-termux.sh --check`; it prints the Android release and API values it detects. Android 8.1 is API 27. For updates, run `bash ~/install-termux.sh` again. The installer only fast-forwards a clean checkout of the expected branch and reuses its local signing identity.
 

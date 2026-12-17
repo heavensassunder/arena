@@ -4,7 +4,7 @@ set -euo pipefail
 
 repo='https://github.com/heavensassunder/arena.git'
 branch='arena/f0f0ae9f-arena'
-checkout="$HOME/keyloom-git"
+checkout="$HOME/keyloom-update"
 
 fail() {
     printf 'Keyloom: %s\n' "$1" >&2
