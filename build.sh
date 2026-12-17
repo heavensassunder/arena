@@ -22,12 +22,23 @@ if [[ -z ${ANDROID_JAR:-} ]]; then
     sha=4566663c3876e022b4fa4ced8c8697c4ab1688267f090114fd92d027b32e619b
     mkdir -p build/platform
     if [[ ! -f "$ANDROID_JAR" ]]; then
+        part="$ANDROID_JAR.part"
         echo 'Fetching the pinned API 35 compilation stubs (26 MiB)…'
-        curl -fsSL --retry 2 --proto '=https' -H 'Accept: application/vnd.github.raw+json' \
-            "https://api.github.com/repos/Sable/android-platforms/contents/android-35/android.jar?ref=$revision" \
-            -o "$ANDROID_JAR.part"
-        echo "$sha  $ANDROID_JAR.part" | sha256sum -c -
-        mv "$ANDROID_JAR.part" "$ANDROID_JAR"
+        if [[ -f "$part" ]] && echo "$sha  $part" | sha256sum -c >/dev/null 2>&1; then
+            echo 'Using the complete verified partial download.'
+        else
+            # A full-sized file with a bad digest cannot be resumed; discard only that
+            # incomplete generated artifact. Smaller partial downloads are resumed.
+            if [[ -f "$part" ]] && (( $(wc -c < "$part") >= 27092450 )); then
+                rm -f "$part"
+            fi
+            curl --http1.1 -fsSL --retry 12 --retry-all-errors --retry-delay 3 \
+                --continue-at - --proto '=https' -H 'Accept: application/vnd.github.raw+json' \
+                "https://api.github.com/repos/Sable/android-platforms/contents/android-35/android.jar?ref=$revision" \
+                -o "$part"
+            echo "$sha  $part" | sha256sum -c -
+        fi
+        mv "$part" "$ANDROID_JAR"
     fi
     echo "$sha  $ANDROID_JAR" | sha256sum -c -
 fi

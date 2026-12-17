@@ -73,6 +73,7 @@ get_source() {
             fail "Unexpected repository or branch in $checkout. No files changed."
         [[ -z $(git status --porcelain) ]] ||
             fail "Save or move your edits in $checkout before updating."
+        echo "Updating the existing Keyloom checkout in place: $checkout"
         git pull --ff-only origin "$branch"
         [[ $(git rev-parse HEAD) == "$(git rev-parse FETCH_HEAD)" ]] ||
             fail "Local commits found in $checkout. Build them manually with bash build.sh."
