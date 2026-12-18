@@ -33,6 +33,7 @@ import android.widget.ScrollView;
 import android.widget.SeekBar;
 import android.widget.Spinner;
 import android.widget.TextView;
+import android.widget.ViewFlipper;
 
 import java.io.ByteArrayOutputStream;
 import java.io.File;
@@ -55,6 +56,11 @@ public final class MainActivity extends Activity {
     private static final int REQUEST_DISCOVERABLE = 4104;
     private static final int REQUEST_BLUETOOTH_PERMISSIONS = 4105;
     private static final int REQUEST_BLUETOOTH_PERMISSION_COUNT = 2;
+    private static final int PAGE_CREATE = 0;
+    private static final int PAGE_DRAFT = 1;
+    private static final int PAGE_LAB = 2;
+    private static final int PAGE_TYPE = 3;
+    private static final int PAGE_COUNT = 4;
     private final Handler mainHandler = new Handler(Looper.getMainLooper());
     private final Runnable draftStateSaveTask = () -> saveDraftState(false);
     private KeyVault vault;
@@ -85,6 +91,10 @@ public final class MainActivity extends Activity {
         }
     };
     private View root;
+    private View typeActions;
+    private ViewFlipper pageFlipper;
+    private final Button[] pageButtons = new Button[PAGE_COUNT];
+    private int currentPage = PAGE_CREATE;
     private Button connect;
     private Button keys;
     private Button generate;
@@ -138,6 +148,16 @@ public final class MainActivity extends Activity {
         draft.setTypeface(Typeface.MONOSPACE);
         count = findViewById(R.id.draft_count);
         feedback = findViewById(R.id.feedback);
+        pageFlipper = findViewById(R.id.page_flipper);
+        typeActions = findViewById(R.id.type_actions);
+        pageButtons[PAGE_CREATE] = findViewById(R.id.nav_generate);
+        pageButtons[PAGE_DRAFT] = findViewById(R.id.nav_draft);
+        pageButtons[PAGE_LAB] = findViewById(R.id.nav_options);
+        pageButtons[PAGE_TYPE] = findViewById(R.id.nav_type);
+        for (int i = 0; i < PAGE_COUNT; i++) {
+            final int page = i;
+            pageButtons[i].setOnClickListener(v -> selectPage(page, true));
+        }
         speed = findViewById(R.id.speed);
         type = findViewById(R.id.type);
         hidManage = findViewById(R.id.hid_manage);
@@ -240,6 +260,22 @@ public final class MainActivity extends Activity {
         showActiveKey();
         updateHidStatus();
         updateEditor();
+        selectPage(state == null ? PAGE_CREATE : state.getInt("page", PAGE_CREATE), false);
+    }
+
+    private void selectPage(int page, boolean dismissKeyboard) {
+        if (page < 0 || page >= PAGE_COUNT || pageFlipper == null) return;
+        if (dismissKeyboard) hideKeyboard();
+        currentPage = page;
+        pageFlipper.setDisplayedChild(page);
+        typeActions.setVisibility(page == PAGE_TYPE ? View.VISIBLE : View.GONE);
+        for (int i = 0; i < pageButtons.length; i++) {
+            Button button = pageButtons[i];
+            boolean selected = i == page;
+            button.setTextColor(getColor(selected ? R.color.mint : R.color.secondary));
+            button.setTypeface(Typeface.DEFAULT, selected ? Typeface.BOLD : Typeface.NORMAL);
+            button.setSelected(selected);
+        }
     }
 
     private void hideKeyboard() {
@@ -533,9 +569,9 @@ public final class MainActivity extends Activity {
         draft.setText(code);
         scheduleDraftStateSave();
         draft.setSelection(0);
-        ScrollView viewport = findViewById(R.id.workspace_scroll);
-        View heading = (View) findViewById(R.id.draft_heading).getParent();
-        viewport.post(() -> viewport.smoothScrollTo(0, code.isEmpty() ? 0 : heading.getTop()));
+        ScrollView viewport = findViewById(R.id.draft_scroll);
+        if (!code.isEmpty()) selectPage(PAGE_DRAFT, true);
+        viewport.post(() -> viewport.smoothScrollTo(0, 0));
     }
 
     private void scheduleDraftStateSave() {
@@ -1270,6 +1306,7 @@ public final class MainActivity extends Activity {
 
     @Override protected void onSaveInstanceState(Bundle out) {
         out.putBoolean("geminiDraft", geminiDraft);
+        out.putInt("page", currentPage);
         flushDraftState();
         super.onSaveInstanceState(out);
     }

@@ -28,63 +28,72 @@
             android:text="@string/keyboard_setup" />
     </LinearLayout>
 
-    <LinearLayout
-        android:id="@+id/workspace"
+    <TextView
+        android:id="@+id/feedback" style="@style/Body"
+        android:layout_width="match_parent" android:layout_height="wrap_content"
+        android:layout_marginHorizontal="20dp" android:paddingVertical="8dp"
+        android:accessibilityLiveRegion="polite" android:visibility="gone" />
+
+    <ViewFlipper
+        android:id="@+id/page_flipper"
         android:layout_width="match_parent" android:layout_height="0dp" android:layout_weight="1"
-        android:orientation="vertical">
+        android:animateFirstView="false">
+
         <ScrollView
-            android:id="@+id/workspace_scroll"
-            android:layout_width="match_parent" android:layout_height="0dp" android:layout_weight="1"
-            android:fillViewport="true" android:clipToPadding="false" android:scrollbars="none">
+            android:id="@+id/generate_scroll"
+            android:layout_width="match_parent" android:layout_height="match_parent"
+            android:fillViewport="true" android:clipToPadding="false" android:scrollbars="vertical">
             <LinearLayout
                 android:layout_width="match_parent" android:layout_height="wrap_content"
-                android:paddingHorizontal="20dp" android:paddingBottom="16dp"
-                android:orientation="vertical">
-                <LinearLayout
-                    android:layout_width="match_parent" android:layout_height="wrap_content"
-                    android:orientation="horizontal" android:gravity="center_vertical">
-                    <TextView
-                        style="@style/Heading" android:labelFor="@id/prompt"
-                        android:layout_width="0dp" android:layout_weight="1" android:layout_height="wrap_content"
-                        android:text="@string/prompt" />
-                    <Button
-                        android:id="@+id/keys" style="@style/PlainAction"
-                        android:layout_width="wrap_content" android:layout_height="wrap_content"
-                        android:drawableStart="@drawable/ic_key" android:text="@string/add_key" />
-                </LinearLayout>
+                android:orientation="vertical" android:paddingHorizontal="20dp"
+                android:paddingTop="12dp" android:paddingBottom="20dp">
+                <TextView style="@style/Heading" android:layout_width="match_parent"
+                    android:layout_height="wrap_content" android:text="@string/page_generate_title" />
+                <TextView style="@style/Body" android:layout_width="match_parent"
+                    android:layout_height="wrap_content" android:paddingTop="4dp" android:paddingBottom="12dp"
+                    android:text="@string/page_generate_help" />
                 <LinearLayout
                     android:layout_width="match_parent" android:layout_height="wrap_content"
                     android:orientation="vertical" android:background="@drawable/panel"
                     android:addStatesFromChildren="true" android:padding="14dp">
+                    <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content"
+                        android:orientation="horizontal" android:gravity="center_vertical">
+                        <TextView style="@style/Label" android:labelFor="@id/prompt"
+                            android:layout_width="0dp" android:layout_weight="1" android:layout_height="wrap_content"
+                            android:text="@string/prompt" />
+                        <Button
+                            android:id="@+id/keys" style="@style/PlainAction"
+                            android:layout_width="wrap_content" android:layout_height="wrap_content"
+                            android:drawableStart="@drawable/ic_key" android:text="@string/add_key" />
+                    </LinearLayout>
                     <EditText
                         android:id="@+id/prompt"
                         android:layout_width="match_parent" android:layout_height="wrap_content"
                         android:padding="2dp" android:background="@null" android:gravity="top|start"
-                        android:hint="@string/prompt_hint" android:minLines="3" android:maxLength="4000"
+                        android:hint="@string/prompt_hint" android:minLines="4" android:maxLength="4000"
                         android:textSize="16sp" android:lineSpacingExtra="4dp"
                         android:importantForAutofill="no" android:inputType="textMultiLine|textCapSentences"
                         android:imeOptions="flagNoExtractUi|flagNoPersonalizedLearning" />
-                    <TextView
-                        style="@style/Label" android:labelFor="@id/draft_size"
+                    <TextView style="@style/Label" android:labelFor="@id/draft_size"
                         android:layout_width="wrap_content" android:layout_height="wrap_content"
-                        android:layout_marginTop="8dp" android:text="@string/draft_size_label" />
+                        android:layout_marginTop="12dp" android:text="@string/draft_size_label" />
                     <Spinner
                         android:id="@+id/draft_size"
                         android:layout_width="match_parent" android:layout_height="48dp"
                         android:entries="@array/draft_size_options"
                         android:contentDescription="@string/draft_size_label" />
-                    <TextView
-                        style="@style/Body" android:layout_width="match_parent" android:layout_height="wrap_content"
-                        android:text="@string/draft_size_note" android:textSize="12sp" />
-                    <LinearLayout
-                        android:layout_width="match_parent" android:layout_height="wrap_content"
+                    <TextView style="@style/Body" android:layout_width="match_parent"
+                        android:layout_height="wrap_content" android:text="@string/draft_size_note"
+                        android:textSize="12sp" />
+                    <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content"
                         android:layout_marginTop="12dp" android:orientation="horizontal"
                         android:gravity="center_vertical">
                         <TextView
                             android:id="@+id/provider" style="@style/Label"
                             android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1"
                             android:drawableStart="@drawable/ic_spark" android:drawablePadding="7dp"
-                            android:gravity="center_vertical" android:textColor="@color/lilac" android:text="@string/gemini" />
+                            android:gravity="center_vertical" android:textColor="@color/lilac"
+                            android:text="@string/gemini" />
                         <Button
                             android:id="@+id/generate" style="@style/Action"
                             android:layout_width="wrap_content" android:layout_height="wrap_content"
@@ -96,18 +105,33 @@
                         android:layout_width="match_parent" android:layout_height="5dp"
                         android:layout_marginTop="6dp" android:indeterminate="true" android:visibility="gone" />
                 </LinearLayout>
+            </LinearLayout>
+        </ScrollView>
+
+        <ScrollView
+            android:id="@+id/draft_scroll"
+            android:layout_width="match_parent" android:layout_height="match_parent"
+            android:fillViewport="true" android:clipToPadding="false" android:scrollbars="vertical">
+            <LinearLayout
+                android:layout_width="match_parent" android:layout_height="wrap_content"
+                android:orientation="vertical" android:paddingHorizontal="20dp"
+                android:paddingTop="12dp" android:paddingBottom="20dp">
+                <TextView style="@style/Heading" android:layout_width="match_parent"
+                    android:layout_height="wrap_content" android:text="@string/page_draft_title" />
+                <TextView style="@style/Body" android:layout_width="match_parent"
+                    android:layout_height="wrap_content" android:paddingTop="4dp" android:paddingBottom="8dp"
+                    android:text="@string/page_draft_help" />
                 <LinearLayout
                     android:layout_width="match_parent" android:layout_height="wrap_content"
-                    android:orientation="horizontal" android:layout_marginTop="12dp"
-                    android:minHeight="50dp" android:gravity="center_vertical">
+                    android:orientation="horizontal" android:minHeight="50dp" android:gravity="center_vertical">
                     <TextView
-                        android:id="@+id/draft_heading" style="@style/Heading" android:labelFor="@id/draft"
+                        android:id="@+id/draft_heading" style="@style/Label" android:labelFor="@id/draft"
                         android:layout_width="wrap_content" android:layout_height="wrap_content"
                         android:text="@string/draft" />
                     <TextView
                         android:id="@+id/draft_count" style="@style/Body"
                         android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1"
-                        android:layout_marginStart="10dp" android:gravity="end" android:textSize="13sp" />
+                        android:layout_marginStart="8dp" android:gravity="end" android:textSize="13sp" />
                     <Button
                         android:id="@+id/import_file" style="@style/PlainAction"
                         android:layout_width="wrap_content" android:layout_height="wrap_content"
@@ -120,8 +144,8 @@
                         android:src="@drawable/ic_clear" android:contentDescription="@string/clear_draft" />
                 </LinearLayout>
                 <FrameLayout
-                    android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_weight="1"
-                    android:minHeight="202dp" android:background="@drawable/editor" android:addStatesFromChildren="true">
+                    android:layout_width="match_parent" android:layout_height="wrap_content"
+                    android:minHeight="280dp" android:background="@drawable/editor" android:addStatesFromChildren="true">
                     <EditText
                         android:id="@+id/draft"
                         android:layout_width="match_parent" android:layout_height="match_parent"
@@ -138,9 +162,9 @@
                         <ImageView
                             android:layout_width="104dp" android:layout_height="70dp"
                             android:src="@drawable/empty_draft" android:importantForAccessibility="no" />
-                        <TextView
-                            style="@style/Body" android:layout_width="wrap_content" android:layout_height="wrap_content"
-                            android:layout_marginTop="8dp" android:gravity="center" android:text="@string/draft_empty" />
+                        <TextView style="@style/Body" android:layout_width="wrap_content"
+                            android:layout_height="wrap_content" android:layout_marginTop="8dp"
+                            android:gravity="center" android:text="@string/draft_empty" />
                         <Button
                             android:id="@+id/sample" style="@style/PlainAction"
                             android:layout_width="wrap_content" android:layout_height="wrap_content"
@@ -150,133 +174,193 @@
             </LinearLayout>
         </ScrollView>
 
-        <LinearLayout
-            android:id="@+id/controls"
-            android:layout_width="match_parent" android:layout_height="wrap_content"
-            android:background="@color/surface" android:orientation="vertical"
-            android:paddingHorizontal="20dp" android:paddingTop="4dp" android:paddingBottom="16dp">
-            <TextView
-                android:id="@+id/feedback" style="@style/Body"
-                android:layout_width="match_parent" android:layout_height="wrap_content"
-                android:accessibilityLiveRegion="polite" android:visibility="gone" android:paddingTop="8dp" />
-            <CheckBox
-                android:id="@+id/lab_mode"
-                android:layout_width="match_parent" android:layout_height="wrap_content"
-                android:minHeight="48dp" android:paddingVertical="6dp"
-                android:text="@string/lab_mode" android:textColor="@color/ink" />
-            <TextView
-                android:id="@+id/lab_explanation" style="@style/Body"
-                android:layout_width="match_parent" android:layout_height="wrap_content"
-                android:paddingBottom="6dp" android:text="@string/lab_explanation"
-                android:visibility="gone" />
-            <CheckBox
-                android:id="@+id/lab_verbatim_only"
-                android:layout_width="match_parent" android:layout_height="wrap_content"
-                android:minHeight="48dp" android:paddingVertical="4dp"
-                android:text="@string/lab_verbatim_only" android:textColor="@color/ink"
-                android:visibility="gone" />
+        <ScrollView
+            android:id="@+id/options_scroll"
+            android:layout_width="match_parent" android:layout_height="match_parent"
+            android:fillViewport="true" android:clipToPadding="false" android:scrollbars="vertical">
             <LinearLayout
-                android:id="@+id/lab_probability_controls"
                 android:layout_width="match_parent" android:layout_height="wrap_content"
-                android:orientation="vertical" android:visibility="gone">
-                <TextView style="@style/Label" android:labelFor="@id/lab_error_probability"
-                    android:layout_width="match_parent" android:layout_height="wrap_content"
-                    android:text="@string/lab_error_probability_label" />
-                <LinearLayout android:layout_width="match_parent" android:layout_height="48dp"
-                    android:gravity="center_vertical" android:orientation="horizontal">
-                    <SeekBar android:id="@+id/lab_error_probability"
-                        android:layout_width="0dp" android:layout_height="match_parent" android:layout_weight="1"
-                        android:max="10" android:progress="3" />
-                    <TextView android:id="@+id/lab_error_probability_value" style="@style/Label"
-                        android:layout_width="48dp" android:layout_height="wrap_content"
-                        android:gravity="end" android:text="3%" />
-                </LinearLayout>
-                <TextView style="@style/Label" android:labelFor="@id/lab_pause_probability"
-                    android:layout_width="match_parent" android:layout_height="wrap_content"
-                    android:text="@string/lab_pause_probability_label" />
-                <LinearLayout android:layout_width="match_parent" android:layout_height="48dp"
-                    android:gravity="center_vertical" android:orientation="horizontal">
-                    <SeekBar android:id="@+id/lab_pause_probability"
-                        android:layout_width="0dp" android:layout_height="match_parent" android:layout_weight="1"
-                        android:max="100" android:progress="50" />
-                    <TextView android:id="@+id/lab_pause_probability_value" style="@style/Label"
-                        android:layout_width="48dp" android:layout_height="wrap_content"
-                        android:gravity="end" android:text="50%" />
-                </LinearLayout>
-                <TextView style="@style/Label" android:labelFor="@id/lab_max_pause_seconds"
-                    android:layout_width="match_parent" android:layout_height="wrap_content"
-                    android:text="@string/lab_max_pause_label" />
-                <LinearLayout android:layout_width="match_parent" android:layout_height="48dp"
-                    android:gravity="center_vertical" android:orientation="horizontal">
-                    <SeekBar android:id="@+id/lab_max_pause_seconds"
-                        android:layout_width="0dp" android:layout_height="match_parent" android:layout_weight="1"
-                        android:max="120" android:progress="120" />
-                    <TextView android:id="@+id/lab_max_pause_value" style="@style/Label"
-                        android:layout_width="64dp" android:layout_height="wrap_content"
-                        android:gravity="end" android:text="120 sec" />
-                </LinearLayout>
+                android:orientation="vertical" android:paddingHorizontal="20dp"
+                android:paddingTop="12dp" android:paddingBottom="20dp">
+                <TextView style="@style/Heading" android:layout_width="match_parent"
+                    android:layout_height="wrap_content" android:text="@string/page_options_title" />
                 <TextView style="@style/Body" android:layout_width="match_parent"
-                    android:layout_height="wrap_content" android:paddingBottom="6dp"
-                    android:text="@string/lab_probability_help" />
-            </LinearLayout>
-            <Button android:id="@+id/delete_lab_logs" style="@style/PlainAction"
-                android:layout_width="match_parent" android:layout_height="wrap_content"
-                android:text="@string/delete_lab_logs" android:visibility="gone" />
-            <LinearLayout
-                android:id="@+id/speed_controls"
-                android:layout_width="match_parent" android:layout_height="wrap_content"
-                android:orientation="horizontal" android:gravity="center_vertical">
-                <TextView
-                    style="@style/Label" android:labelFor="@id/speed"
-                    android:layout_width="wrap_content" android:layout_height="wrap_content"
-                    android:text="@string/speed" />
-                <SeekBar
-                    android:id="@+id/speed"
-                    android:layout_width="0dp" android:layout_height="48dp" android:layout_weight="1"
-                    android:min="1" android:max="16" android:progress="6" android:layout_marginHorizontal="4dp" />
-                <TextView
-                    android:id="@+id/rate" style="@style/Label"
-                    android:layout_width="wrap_content" android:layout_height="wrap_content"
-                    android:minWidth="74dp" android:gravity="end" android:textColor="@color/mint" />
-            </LinearLayout>
-            <TextView
-                android:id="@+id/hid_status" style="@style/Body"
-                android:layout_width="match_parent" android:layout_height="wrap_content"
-                android:paddingTop="6dp" android:accessibilityLiveRegion="polite"
-                android:text="@string/hid_initial_status" />
-            <LinearLayout
-                android:layout_width="match_parent" android:layout_height="wrap_content"
-                android:orientation="horizontal" android:gravity="center_vertical">
-                <Button android:id="@+id/hid_manage" style="@style/PlainAction"
+                    android:layout_height="wrap_content" android:paddingTop="4dp" android:paddingBottom="12dp"
+                    android:text="@string/page_options_help" />
+                <LinearLayout
+                    android:id="@+id/controls"
                     android:layout_width="match_parent" android:layout_height="wrap_content"
-                    android:text="@string/hid_manage" />
-            </LinearLayout>
-            <LinearLayout
-                android:layout_width="match_parent" android:layout_height="wrap_content"
-                android:orientation="horizontal" android:gravity="center_vertical">
-                <Button android:id="@+id/type" style="@style/Action"
-                    android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1"
-                    android:layout_marginTop="4dp" android:textSize="14sp" android:text="@string/type_pc" />
-                <Button android:id="@+id/hid_type" style="@style/Action"
-                    android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1"
-                    android:layout_marginTop="4dp" android:textSize="14sp" android:text="@string/hid_type" />
-            </LinearLayout>
-            <LinearLayout android:id="@+id/hid_session_controls"
-                android:layout_width="match_parent" android:layout_height="wrap_content"
-                android:orientation="vertical" android:visibility="gone">
-                <TextView android:id="@+id/hid_session_status" style="@style/Body"
-                    android:layout_width="match_parent" android:layout_height="wrap_content"
-                    android:paddingTop="6dp" android:accessibilityLiveRegion="polite" />
-                <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content"
-                    android:orientation="horizontal">
-                    <Button android:id="@+id/hid_pause" style="@style/PlainAction"
-                        android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1"
-                        android:text="@string/hid_pause" />
-                    <Button android:id="@+id/hid_stop" style="@style/PlainAction"
-                        android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1"
-                        android:text="@string/stop" />
+                    android:orientation="vertical" android:background="@drawable/panel"
+                    android:padding="14dp">
+                    <CheckBox
+                        android:id="@+id/lab_mode"
+                        android:layout_width="match_parent" android:layout_height="wrap_content"
+                        android:minHeight="48dp" android:paddingVertical="6dp"
+                        android:text="@string/lab_mode" android:textColor="@color/ink" />
+                    <TextView
+                        android:id="@+id/lab_explanation" style="@style/Body"
+                        android:layout_width="match_parent" android:layout_height="wrap_content"
+                        android:paddingBottom="6dp" android:text="@string/lab_explanation"
+                        android:visibility="gone" />
+                    <CheckBox
+                        android:id="@+id/lab_verbatim_only"
+                        android:layout_width="match_parent" android:layout_height="wrap_content"
+                        android:minHeight="48dp" android:paddingVertical="4dp"
+                        android:text="@string/lab_verbatim_only" android:textColor="@color/ink"
+                        android:visibility="gone" />
+                    <LinearLayout
+                        android:id="@+id/lab_probability_controls"
+                        android:layout_width="match_parent" android:layout_height="wrap_content"
+                        android:orientation="vertical" android:visibility="gone">
+                        <TextView style="@style/Label" android:labelFor="@id/lab_error_probability"
+                            android:layout_width="match_parent" android:layout_height="wrap_content"
+                            android:text="@string/lab_error_probability_label" />
+                        <LinearLayout android:layout_width="match_parent" android:layout_height="48dp"
+                            android:gravity="center_vertical" android:orientation="horizontal">
+                            <SeekBar android:id="@+id/lab_error_probability"
+                                android:layout_width="0dp" android:layout_height="match_parent" android:layout_weight="1"
+                                android:max="10" android:progress="3" />
+                            <TextView android:id="@+id/lab_error_probability_value" style="@style/Label"
+                                android:layout_width="48dp" android:layout_height="wrap_content"
+                                android:gravity="end" android:text="3%" />
+                        </LinearLayout>
+                        <TextView style="@style/Label" android:labelFor="@id/lab_pause_probability"
+                            android:layout_width="match_parent" android:layout_height="wrap_content"
+                            android:text="@string/lab_pause_probability_label" />
+                        <LinearLayout android:layout_width="match_parent" android:layout_height="48dp"
+                            android:gravity="center_vertical" android:orientation="horizontal">
+                            <SeekBar android:id="@+id/lab_pause_probability"
+                                android:layout_width="0dp" android:layout_height="match_parent" android:layout_weight="1"
+                                android:max="100" android:progress="50" />
+                            <TextView android:id="@+id/lab_pause_probability_value" style="@style/Label"
+                                android:layout_width="48dp" android:layout_height="wrap_content"
+                                android:gravity="end" android:text="50%" />
+                        </LinearLayout>
+                        <TextView style="@style/Label" android:labelFor="@id/lab_max_pause_seconds"
+                            android:layout_width="match_parent" android:layout_height="wrap_content"
+                            android:text="@string/lab_max_pause_label" />
+                        <LinearLayout android:layout_width="match_parent" android:layout_height="48dp"
+                            android:gravity="center_vertical" android:orientation="horizontal">
+                            <SeekBar android:id="@+id/lab_max_pause_seconds"
+                                android:layout_width="0dp" android:layout_height="match_parent" android:layout_weight="1"
+                                android:max="120" android:progress="120" />
+                            <TextView android:id="@+id/lab_max_pause_value" style="@style/Label"
+                                android:layout_width="64dp" android:layout_height="wrap_content"
+                                android:gravity="end" android:text="120 sec" />
+                        </LinearLayout>
+                        <TextView style="@style/Body" android:layout_width="match_parent"
+                            android:layout_height="wrap_content" android:paddingBottom="6dp"
+                            android:text="@string/lab_probability_help" />
+                    </LinearLayout>
+                    <Button android:id="@+id/delete_lab_logs" style="@style/PlainAction"
+                        android:layout_width="match_parent" android:layout_height="wrap_content"
+                        android:text="@string/delete_lab_logs" android:visibility="gone" />
                 </LinearLayout>
             </LinearLayout>
-        </LinearLayout>
+        </ScrollView>
+
+        <ScrollView
+            android:id="@+id/type_scroll"
+            android:layout_width="match_parent" android:layout_height="match_parent"
+            android:fillViewport="true" android:clipToPadding="false" android:scrollbars="vertical">
+            <LinearLayout
+                android:layout_width="match_parent" android:layout_height="wrap_content"
+                android:orientation="vertical" android:paddingHorizontal="20dp"
+                android:paddingTop="12dp" android:paddingBottom="20dp">
+                <TextView style="@style/Heading" android:layout_width="match_parent"
+                    android:layout_height="wrap_content" android:text="@string/page_type_title" />
+                <TextView style="@style/Body" android:layout_width="match_parent"
+                    android:layout_height="wrap_content" android:paddingTop="4dp" android:paddingBottom="12dp"
+                    android:text="@string/page_type_help" />
+                <LinearLayout
+                    android:id="@+id/speed_controls"
+                    android:layout_width="match_parent" android:layout_height="wrap_content"
+                    android:layout_marginBottom="12dp" android:orientation="vertical"
+                    android:background="@drawable/panel" android:padding="12dp">
+                    <TextView style="@style/Label" android:labelFor="@id/speed"
+                        android:layout_width="wrap_content" android:layout_height="wrap_content"
+                        android:text="@string/speed" />
+                    <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content"
+                        android:orientation="horizontal" android:gravity="center_vertical">
+                        <SeekBar
+                            android:id="@+id/speed"
+                            android:layout_width="0dp" android:layout_height="48dp" android:layout_weight="1"
+                            android:min="1" android:max="16" android:progress="6" android:layout_marginHorizontal="4dp" />
+                        <TextView
+                            android:id="@+id/rate" style="@style/Label"
+                            android:layout_width="wrap_content" android:layout_height="wrap_content"
+                            android:minWidth="74dp" android:gravity="end" android:textColor="@color/mint" />
+                    </LinearLayout>
+                </LinearLayout>
+                <LinearLayout android:id="@+id/hid_session_controls"
+                    android:layout_width="match_parent" android:layout_height="wrap_content"
+                    android:layout_marginBottom="12dp" android:orientation="vertical"
+                    android:background="@drawable/panel" android:padding="12dp" android:visibility="gone">
+                    <TextView android:id="@+id/hid_session_status" style="@style/Body"
+                        android:layout_width="match_parent" android:layout_height="wrap_content"
+                        android:paddingTop="6dp" android:accessibilityLiveRegion="polite" />
+                    <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content"
+                        android:orientation="horizontal">
+                        <Button android:id="@+id/hid_pause" style="@style/PlainAction"
+                            android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1"
+                            android:text="@string/hid_pause" />
+                        <Button android:id="@+id/hid_stop" style="@style/PlainAction"
+                            android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1"
+                            android:text="@string/stop" />
+                    </LinearLayout>
+                </LinearLayout>
+                <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content"
+                    android:orientation="vertical" android:background="@drawable/panel" android:padding="14dp">
+                    <TextView style="@style/Label" android:layout_width="match_parent"
+                        android:layout_height="wrap_content" android:text="@string/hid_manage_title" />
+                    <TextView
+                        android:id="@+id/hid_status" style="@style/Body"
+                        android:layout_width="match_parent" android:layout_height="wrap_content"
+                        android:paddingTop="6dp" android:accessibilityLiveRegion="polite"
+                        android:text="@string/hid_initial_status" />
+                    <Button android:id="@+id/hid_manage" style="@style/PlainAction"
+                        android:layout_width="match_parent" android:layout_height="wrap_content"
+                        android:layout_marginTop="8dp" android:text="@string/hid_manage" />
+                </LinearLayout>
+
+            </LinearLayout>
+        </ScrollView>
+    </ViewFlipper>
+
+    <LinearLayout
+        android:id="@+id/type_actions"
+        android:layout_width="match_parent" android:layout_height="wrap_content"
+        android:orientation="vertical" android:paddingHorizontal="20dp"
+        android:paddingTop="6dp" android:paddingBottom="4dp" android:background="@color/surface"
+        android:visibility="gone">
+        <Button android:id="@+id/type" style="@style/Action"
+            android:layout_width="match_parent" android:layout_height="wrap_content"
+            android:textSize="15sp" android:text="@string/type_pc" />
+        <Button android:id="@+id/hid_type" style="@style/PlainAction"
+            android:layout_width="match_parent" android:layout_height="wrap_content"
+            android:layout_marginTop="2dp" android:text="@string/hid_type" />
+    </LinearLayout>
+    <View android:layout_width="match_parent" android:layout_height="1dp" android:background="@color/edge" />
+    <LinearLayout
+        android:id="@+id/page_navigation"
+        android:layout_width="match_parent" android:layout_height="wrap_content"
+        android:background="@color/surface" android:paddingHorizontal="6dp"
+        android:paddingVertical="4dp" android:orientation="horizontal">
+        <Button android:id="@+id/nav_generate" style="@style/PlainAction"
+            android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1"
+            android:minWidth="0dp" android:minHeight="48dp" android:paddingHorizontal="2dp"
+            android:textSize="12sp" android:text="@string/tab_generate" />
+        <Button android:id="@+id/nav_draft" style="@style/PlainAction"
+            android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1"
+            android:minWidth="0dp" android:minHeight="48dp" android:paddingHorizontal="2dp"
+            android:textSize="12sp" android:text="@string/tab_draft" />
+        <Button android:id="@+id/nav_options" style="@style/PlainAction"
+            android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1"
+            android:minWidth="0dp" android:minHeight="48dp" android:paddingHorizontal="2dp"
+            android:textSize="12sp" android:text="@string/tab_options" />
+        <Button android:id="@+id/nav_type" style="@style/PlainAction"
+            android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1"
+            android:minWidth="0dp" android:minHeight="48dp" android:paddingHorizontal="2dp"
+            android:textSize="12sp" android:text="@string/tab_type" />
     </LinearLayout>
 </LinearLayout>

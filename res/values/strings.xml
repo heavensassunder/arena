@@ -1,6 +1,18 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="app_name">Keyloom</string>
+    <string name="page_generate_title">Create</string>
+    <string name="page_generate_help">Write a prompt and generate code, or adjust the request before generating. Your current draft stays saved when you switch pages.</string>
+    <string name="page_draft_title">Review Draft</string>
+    <string name="page_draft_help">Review every line. Edit here or import a text file; your changes stay with this draft as you move between pages.</string>
+    <string name="page_options_title">Lab Settings</string>
+    <string name="page_options_help">Lab Mode is an explicitly synthetic demo, off by default. Ordinary typing stays accurate. Change Lab Mode and its pace, rest, and simulated-mistake settings here.</string>
+    <string name="page_type_title">Type / Connect</string>
+    <string name="page_type_help">Set ordinary typing speed, choose the keyboard-app route, or send directly over Bluetooth. Check that the target editor is focused; Keyloom cannot see the computer screen. Lab Mode works with the keyboard-app route only.</string>
+    <string name="tab_generate">Create</string>
+    <string name="tab_draft">Review</string>
+    <string name="tab_options">Lab</string>
+    <string name="tab_type">Type</string>
     <string name="keyboard_setup">Keyboard setup</string>
     <string name="ime_settings_unavailable">Could not open Android keyboard settings. Open Settings and enable Keyloom under Languages and input.</string>
     <string name="prepare_title">Prepare draft for typing?</string>
