@@ -138,8 +138,10 @@ public final class KeyloomIme extends InputMethodService {
                 boolean missingControls = !staged.contains("labErrorPercent")
                         || !staged.contains("labPauseChancePercent")
                         || !staged.contains("labMaxPauseSeconds");
+                boolean stalePlan = staged.getInt("labPlanVersion", 0) != HumanTyper.PLAN_VERSION;
                 if (stagedLabSeed == Long.MIN_VALUE || stagedLabEstimateMs < 0
-                        || stagedLabTypoEvents < 0 || stagedLabAutoPauses < 0 || missingControls) {
+                        || stagedLabTypoEvents < 0 || stagedLabAutoPauses < 0
+                        || missingControls || stalePlan) {
                     stagedLabSeed = new Random().nextLong();
                     HumanTyper profile = HumanTyper.randomProfile(stagedLabSeed,
                             stagedLabTyposEnabled, stagedLabErrorPercent,
@@ -154,6 +156,7 @@ public final class KeyloomIme extends InputMethodService {
                             .putInt("labErrorPercent", stagedLabErrorPercent)
                             .putInt("labPauseChancePercent", stagedLabPauseChancePercent)
                             .putInt("labMaxPauseSeconds", stagedLabMaxPauseSeconds)
+                            .putInt("labPlanVersion", HumanTyper.PLAN_VERSION)
                             .putInt("labTypoEvents", stagedLabTypoEvents)
                             .putInt("labCorrectedTypos", stagedLabCorrectedTypos)
                             .putInt("labUncorrectedTypos", stagedLabUncorrectedTypos)
@@ -250,10 +253,20 @@ public final class KeyloomIme extends InputMethodService {
         if (step.type == HumanTyper.BACKSPACE) {
             // Prefer the standard IME deletion operation; some remote-keyboard fields need key events.
             return connection.deleteSurroundingText(1, 0)
-                    || (connection.sendKeyEvent(new KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_DEL))
-                    && connection.sendKeyEvent(new KeyEvent(KeyEvent.ACTION_UP, KeyEvent.KEYCODE_DEL)));
+                    || sendLabKey(connection, KeyEvent.KEYCODE_DEL);
         }
-        return true;
+        if (step.type == HumanTyper.CURSOR_UP) return sendLabKey(connection, KeyEvent.KEYCODE_DPAD_UP);
+        if (step.type == HumanTyper.CURSOR_DOWN) return sendLabKey(connection, KeyEvent.KEYCODE_DPAD_DOWN);
+        if (step.type == HumanTyper.CURSOR_RIGHT) return sendLabKey(connection, KeyEvent.KEYCODE_DPAD_RIGHT);
+        if (step.type == HumanTyper.CURSOR_HOME) return sendLabKey(connection, KeyEvent.KEYCODE_MOVE_HOME);
+        if (step.type == HumanTyper.CURSOR_END) return sendLabKey(connection, KeyEvent.KEYCODE_MOVE_END);
+        return false;
+    }
+
+    private boolean sendLabKey(InputConnection connection, int keyCode) {
+        boolean down = connection.sendKeyEvent(new KeyEvent(KeyEvent.ACTION_DOWN, keyCode));
+        boolean up = connection.sendKeyEvent(new KeyEvent(KeyEvent.ACTION_UP, keyCode));
+        return down && up;
     }
 
     private boolean sendCharacter(InputConnection connection, char character) {

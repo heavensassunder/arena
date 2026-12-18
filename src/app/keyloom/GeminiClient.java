@@ -19,10 +19,15 @@ final class GeminiClient {
     static final int MAX_OUTPUT_TOKENS = 32768;
     private static final String BASE = "https://generativelanguage.googleapis.com/v1beta/models/";
     private static final String INSTRUCTION = "Write a single, complete, editor-ready source "
-            + "snippet for the requested task. Prefer clear names and straightforward, idiomatic "
-            + "code. Where the language allows comments, include a short AI-assisted with Gemini "
-            + "comment, preserving any required first line. Return only code, no Markdown fences "
-            + "or surrounding explanation. Use printable US ASCII, line breaks and spaces for indentation.";
+            + "snippet for the requested task. Use concise, straightforward, idiomatic code and "
+            + "natural, domain-specific names a thoughtful developer would choose; follow the "
+            + "language and project conventions, and avoid generic placeholders or needless "
+            + "abstraction. When Kenyan context genuinely fits the task, use plausible local names, "
+            + "places, or details naturally; do not force local references into unrelated code. "
+            + "Follow explicit naming and API constraints in the request. Where the language allows "
+            + "comments, include a short AI-assisted with Gemini comment, preserving any required "
+            + "first line. Return only code, no Markdown fences or surrounding explanation. Use "
+            + "printable US ASCII, line breaks and spaces for indentation.";
 
     static final class Problem extends Exception {
         private static final long serialVersionUID = 1L;

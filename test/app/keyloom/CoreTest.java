@@ -19,7 +19,8 @@ public final class CoreTest {
         labPlanAndLog();
         labControlsAndSkip();
         labFatigueAndShiftTiming();
-        System.out.println("Passed: draft retention/preflight, HID key mapping, ordinary typing, stop/failure/pause, and Lab Mode controls/plan/log/fatigue");
+        labPaceAndVerticalCorrection();
+        System.out.println("Passed: draft retention/preflight, HID key mapping, ordinary typing, stop/failure/pause, and Lab Mode controls/plan/log/pacing/cursor corrections");
     }
 
     private static void drafts() {
@@ -131,7 +132,7 @@ public final class CoreTest {
         String text = source.toString().trim();
         HumanTyper first = HumanTyper.randomProfile(123456789L);
         HumanTyper second = HumanTyper.randomProfile(123456789L);
-        assert first.baseCps >= 2.0 && first.baseCps <= HumanTyper.MAX_CPS;
+        assert first.baseCps >= HumanTyper.MIN_BASE_CPS && first.baseCps <= HumanTyper.MAX_CPS;
         List<HumanTyper.Step> planA = first.plan(text);
         List<HumanTyper.Step> planB = second.plan(text);
         assert planA.size() == planB.size();
@@ -165,6 +166,7 @@ public final class CoreTest {
         assert sent[0] == session.sent() && session.sent() > text.length();
         String log = session.labCsv();
         assert log.contains("# synthetic_keyloom_demo,seed=123456789");
+        assert log.contains(",plan_version=" + HumanTyper.PLAN_VERSION + ",result=COMPLETE");
         assert log.contains("# reviewed_text_base64=");
         assert log.contains("t_ms,type,char_code,injected,planned_delay_ms,actual_wait_ms,accepted,pause_skipped");
         assert log.contains("PAUSE,") && log.contains(",1,");
@@ -247,6 +249,91 @@ public final class CoreTest {
             }
         }
         assert checkedCaps == 1500;
+    }
+
+    private static void labPaceAndVerticalCorrection() {
+        double slowestBaseline = HumanTyper.MAX_CPS;
+        double fastestBaseline = 0;
+        for (long seed = 0; seed < 256; seed++) {
+            HumanTyper profile = HumanTyper.randomProfile(seed * 65537L, false,
+                    HumanTyper.PAUSES_NONE);
+            slowestBaseline = Math.min(slowestBaseline, profile.baseCps);
+            fastestBaseline = Math.max(fastestBaseline, profile.baseCps);
+        }
+        assert slowestBaseline < 0.7 && fastestBaseline > 3.2;
+
+        StringBuilder sample = new StringBuilder();
+        for (int i = 0; i < 1200; i++) sample.append('a');
+        List<HumanTyper.Step> pacePlan = HumanTyper.randomProfile(7788L, false,
+                HumanTyper.PAUSES_NONE).plan(sample.toString());
+        long fastestDelay = Long.MAX_VALUE;
+        long slowestDelay = 0;
+        long minIntervalMs = (long) Math.ceil(1000.0 / HumanTyper.MAX_CPS);
+        for (HumanTyper.Step step : pacePlan) {
+            if (step.type != HumanTyper.CHAR) continue;
+            fastestDelay = Math.min(fastestDelay, step.delayMs);
+            slowestDelay = Math.max(slowestDelay, step.delayMs);
+            assert step.delayMs >= minIntervalMs;
+        }
+        assert slowestDelay > fastestDelay;
+
+        String text = "a\nb\nc";
+        boolean exercisedVerticalCorrection = false;
+        for (long seed = 0; seed < 256; seed++) {
+            HumanTyper profile = new HumanTyper(seed, 2.0, 1.0);
+            List<HumanTyper.Step> plan = profile.plan(text);
+            boolean movedUp = false;
+            boolean movedDown = false;
+            for (HumanTyper.Step step : plan) {
+                if (step.type == HumanTyper.CURSOR_UP) movedUp = true;
+                if (step.type == HumanTyper.CURSOR_DOWN) movedDown = true;
+            }
+            if (!movedUp || !movedDown) continue;
+            assert profile.plannedTypoEvents() == 1;
+            assert profile.plannedCorrectedTypos() == 1;
+            assert profile.plannedUncorrectedTypos() == 0;
+            assert replayLabSteps(plan).equals(text);
+            TypingSession session = new TypingSession(text, new HumanTyper(seed, 2.0, 1.0),
+                    step -> true, job -> {}, millis -> {});
+            session.run();
+            assert session.phase() == TypingSession.Phase.COMPLETE;
+            assert session.labCsv().contains(",UP,0,1,");
+            assert session.labCsv().contains(",DOWN,0,1,");
+            exercisedVerticalCorrection = true;
+            break;
+        }
+        assert exercisedVerticalCorrection;
+    }
+
+    private static String replayLabSteps(List<HumanTyper.Step> plan) {
+        StringBuilder field = new StringBuilder();
+        int cursor = 0;
+        for (HumanTyper.Step step : plan) {
+            if (step.type == HumanTyper.CHAR) {
+                field.insert(cursor++, step.ch);
+            } else if (step.type == HumanTyper.BACKSPACE) {
+                if (cursor > 0) field.deleteCharAt(--cursor);
+            } else if (step.type == HumanTyper.CURSOR_HOME) {
+                while (cursor > 0 && field.charAt(cursor - 1) != '\n') cursor--;
+            } else if (step.type == HumanTyper.CURSOR_END) {
+                int lineEnd = field.indexOf("\n", cursor);
+                cursor = lineEnd < 0 ? field.length() : lineEnd;
+            } else if (step.type == HumanTyper.CURSOR_RIGHT) {
+                if (cursor < field.length()) cursor++;
+            } else if (step.type == HumanTyper.CURSOR_UP) {
+                int lineStart = field.lastIndexOf("\n", cursor - 1) + 1;
+                if (lineStart > 0) {
+                    int previousStart = field.lastIndexOf("\n", lineStart - 2) + 1;
+                    cursor = previousStart;
+                }
+            } else if (step.type == HumanTyper.CURSOR_DOWN) {
+                int lineEnd = field.indexOf("\n", cursor);
+                if (lineEnd >= 0) cursor = lineEnd + 1;
+            } else if (step.type != HumanTyper.PAUSE) {
+                throw new AssertionError("Unexpected Lab Mode action: " + step.type);
+            }
+        }
+        return field.toString();
     }
 
     private static void pauseAndResume() throws Exception {

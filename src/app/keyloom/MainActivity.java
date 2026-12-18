@@ -573,7 +573,8 @@ public final class MainActivity extends Activity {
 
     private void clearPreparedDraft(SharedPreferences staged) {
         staged.edit().remove("draft").remove("labMode").remove("labSeed")
-                .remove("labEstimateMs").remove("labTyposEnabled").remove("labPauseStyle")
+                .remove("labEstimateMs").remove("labPlanVersion").remove("labTyposEnabled")
+                .remove("labPauseStyle")
                 .remove("labErrorPercent").remove("labPauseChancePercent")
                 .remove("labMaxPauseSeconds").remove("labTypoEvents").remove("labCorrectedTypos")
                 .remove("labUncorrectedTypos").remove("labAutoPauses").commit();
@@ -1284,14 +1285,15 @@ public final class MainActivity extends Activity {
                 .putString("draft", text).putInt("speed", rate).putBoolean("labMode", lab);
         if (lab) {
             staged.putLong("labSeed", seed).putLong("labEstimateMs", estimate)
+                    .putInt("labPlanVersion", HumanTyper.PLAN_VERSION)
                     .putBoolean("labTyposEnabled", typosEnabled).putInt("labErrorPercent", errorPercent)
                     .putInt("labPauseChancePercent", pauseChancePercent)
                     .putInt("labMaxPauseSeconds", maxPauseSeconds)
                     .putInt("labTypoEvents", typoEvents).putInt("labCorrectedTypos", corrected)
                     .putInt("labUncorrectedTypos", uncorrected).putInt("labAutoPauses", autoPauses);
         } else {
-            staged.remove("labSeed").remove("labEstimateMs").remove("labTyposEnabled")
-                    .remove("labErrorPercent").remove("labPauseChancePercent")
+            staged.remove("labSeed").remove("labEstimateMs").remove("labPlanVersion")
+                    .remove("labTyposEnabled").remove("labErrorPercent").remove("labPauseChancePercent")
                     .remove("labMaxPauseSeconds").remove("labTypoEvents").remove("labCorrectedTypos")
                     .remove("labUncorrectedTypos").remove("labAutoPauses");
         }

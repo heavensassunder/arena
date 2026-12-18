@@ -245,7 +245,8 @@ final class TypingSession implements Runnable {
     synchronized String labCsv() {
         if (!isLab()) return "";
         StringBuilder csv = new StringBuilder("# synthetic_keyloom_demo,seed=")
-                .append(humanTyper.seed).append(",result=").append(phase.name())
+                .append(humanTyper.seed).append(",plan_version=").append(HumanTyper.PLAN_VERSION)
+                .append(",result=").append(phase.name())
                 .append(",base_cps=")
                 .append(String.format(Locale.ROOT, "%.3f", humanTyper.baseCps))
                 .append(",error_rate=")
@@ -267,6 +268,11 @@ final class TypingSession implements Runnable {
             csv.append(eventTimes.get(i)).append(',');
             if (step.type == HumanTyper.PAUSE) csv.append("PAUSE,0,");
             else if (step.type == HumanTyper.BACKSPACE) csv.append("BS,8,");
+            else if (step.type == HumanTyper.CURSOR_UP) csv.append("UP,0,");
+            else if (step.type == HumanTyper.CURSOR_DOWN) csv.append("DOWN,0,");
+            else if (step.type == HumanTyper.CURSOR_RIGHT) csv.append("RIGHT,0,");
+            else if (step.type == HumanTyper.CURSOR_HOME) csv.append("HOME,0,");
+            else if (step.type == HumanTyper.CURSOR_END) csv.append("END,0,");
             else csv.append("CH,").append((int) step.ch).append(',');
             csv.append(step.injected ? 1 : 0).append(',').append(step.delayMs).append(',')
                     .append(actualWaits.get(i)).append(',').append(accepted.get(i) ? 1 : 0).append(',')

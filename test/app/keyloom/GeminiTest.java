@@ -21,6 +21,12 @@ public final class GeminiTest {
                 .getString("text").equals(prompt);
         assert request.getJSONObject("generationConfig").getInt("maxOutputTokens")
                 == GeminiClient.MAX_OUTPUT_TOKENS;
+        String instruction = request.getJSONObject("systemInstruction").getJSONArray("parts")
+                .getJSONObject(0).getString("text");
+        assert instruction.contains("natural, domain-specific names");
+        assert instruction.contains("When Kenyan context genuinely fits");
+        assert instruction.contains("do not force local references");
+        assert instruction.contains("AI-assisted with Gemini");
 
         JSONArray pieces = new JSONArray()
                 .put(new JSONObject().put("thought", true).put("text", "Not part of the draft"))
