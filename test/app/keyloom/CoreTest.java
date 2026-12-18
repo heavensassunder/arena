@@ -19,9 +19,9 @@ public final class CoreTest {
         labPlanAndLog();
         labControlsAndSkip();
         labFatigueAndShiftTiming();
-        labPaceAndVerticalCorrection();
+        labPaceAndInlineCorrection();
         labCodeAwarePauses();
-        System.out.println("Passed: draft retention/preflight, HID key mapping, ordinary typing, stop/failure/pause, and Lab Mode controls/plan/log/pacing/syntax pauses/cursor corrections");
+        System.out.println("Passed: draft retention/preflight, HID key mapping, ordinary typing, stop/failure/pause, and Lab Mode controls/plan/log/pacing/syntax pauses/inline corrections");
     }
 
     private static void drafts() {
@@ -252,7 +252,7 @@ public final class CoreTest {
         assert checkedCaps == 1500;
     }
 
-    private static void labPaceAndVerticalCorrection() {
+    private static void labPaceAndInlineCorrection() {
         double slowestBaseline = HumanTyper.MAX_CPS;
         double fastestBaseline = 0;
         for (long seed = 0; seed < 256; seed++) {
@@ -291,32 +291,42 @@ public final class CoreTest {
         assert slowestDelay > fastestDelay;
         assert maxWindowAverage - minWindowAverage > 300;
 
-        String text = "a\nb\nc";
-        boolean exercisedVerticalCorrection = false;
+        StringBuilder longLine = new StringBuilder();
+        for (int i = 0; i < 60; i++) longLine.append('0');
+        String text = longLine.append("a\nb\nc").toString();
+        int firstNewline = text.indexOf('\n');
+        int secondNewline = text.indexOf('\n', firstNewline + 1);
+        boolean exercisedInlineCorrection = false;
+        boolean exercisedUncorrectedTypo = false;
         for (long seed = 0; seed < 256; seed++) {
             HumanTyper profile = new HumanTyper(seed, 2.0, 1.0);
             List<HumanTyper.Step> plan = profile.plan(text);
-            boolean movedUp = false;
-            boolean movedDown = false;
             for (HumanTyper.Step step : plan) {
-                if (step.type == HumanTyper.CURSOR_UP) movedUp = true;
-                if (step.type == HumanTyper.CURSOR_DOWN) movedDown = true;
+                assert step.type == HumanTyper.CHAR || step.type == HumanTyper.BACKSPACE
+                        || step.type == HumanTyper.PAUSE : "Lab plan must not move the editor cursor";
             }
-            if (!movedUp || !movedDown) continue;
             assert profile.plannedTypoEvents() == 1;
-            assert profile.plannedCorrectedTypos() == 1;
-            assert profile.plannedUncorrectedTypos() == 0;
-            assert replayLabSteps(plan).equals(text);
-            TypingSession session = new TypingSession(text, new HumanTyper(seed, 2.0, 1.0),
-                    step -> true, job -> {}, millis -> {});
-            session.run();
-            assert session.phase() == TypingSession.Phase.COMPLETE;
-            assert session.labCsv().contains(",UP,0,1,");
-            assert session.labCsv().contains(",DOWN,0,1,");
-            exercisedVerticalCorrection = true;
-            break;
+            if (profile.plannedCorrectedTypos() == 1) {
+                assert profile.plannedUncorrectedTypos() == 0;
+                assert replayLabSteps(plan).equals(text);
+                TypingSession session = new TypingSession(text, new HumanTyper(seed, 2.0, 1.0),
+                        step -> true, job -> {}, millis -> {});
+                session.run();
+                assert session.phase() == TypingSession.Phase.COMPLETE;
+                String log = session.labCsv();
+                assert !log.contains(",UP,") && !log.contains(",DOWN,")
+                        && !log.contains(",HOME,") && !log.contains(",END,");
+                exercisedInlineCorrection = true;
+            } else {
+                assert profile.plannedUncorrectedTypos() == 1;
+                String rendered = replayLabSteps(plan);
+                assert rendered.length() == text.length();
+                assert rendered.charAt(firstNewline) == '\n' && rendered.charAt(secondNewline) == '\n';
+                exercisedUncorrectedTypo = true;
+            }
+            if (exercisedInlineCorrection && exercisedUncorrectedTypo) break;
         }
-        assert exercisedVerticalCorrection;
+        assert exercisedInlineCorrection && exercisedUncorrectedTypo;
     }
 
     private static void labCodeAwarePauses() {
@@ -375,22 +385,6 @@ public final class CoreTest {
                 field.insert(cursor++, step.ch);
             } else if (step.type == HumanTyper.BACKSPACE) {
                 if (cursor > 0) field.deleteCharAt(--cursor);
-            } else if (step.type == HumanTyper.CURSOR_HOME) {
-                while (cursor > 0 && field.charAt(cursor - 1) != '\n') cursor--;
-            } else if (step.type == HumanTyper.CURSOR_END) {
-                int lineEnd = field.indexOf("\n", cursor);
-                cursor = lineEnd < 0 ? field.length() : lineEnd;
-            } else if (step.type == HumanTyper.CURSOR_RIGHT) {
-                if (cursor < field.length()) cursor++;
-            } else if (step.type == HumanTyper.CURSOR_UP) {
-                int lineStart = field.lastIndexOf("\n", cursor - 1) + 1;
-                if (lineStart > 0) {
-                    int previousStart = field.lastIndexOf("\n", lineStart - 2) + 1;
-                    cursor = previousStart;
-                }
-            } else if (step.type == HumanTyper.CURSOR_DOWN) {
-                int lineEnd = field.indexOf("\n", cursor);
-                if (lineEnd >= 0) cursor = lineEnd + 1;
             } else if (step.type != HumanTyper.PAUSE) {
                 throw new AssertionError("Unexpected Lab Mode action: " + step.type);
             }

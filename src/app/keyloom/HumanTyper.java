@@ -9,16 +9,11 @@ final class HumanTyper {
     static final int CHAR = 0;
     static final int BACKSPACE = 1;
     static final int PAUSE = 2;
-    static final int CURSOR_UP = 3;
-    static final int CURSOR_DOWN = 4;
-    static final int CURSOR_RIGHT = 5;
-    static final int CURSOR_HOME = 6;
-    static final int CURSOR_END = 7;
     static final int PAUSES_BALANCED = 0;
     static final int PAUSES_SHORT = 1;
     static final int PAUSES_NONE = 2;
     static final double MAX_CPS = 3.5;
-    static final int PLAN_VERSION = 3;
+    static final int PLAN_VERSION = 4;
     // Active typing stays above zero; explicit PAUSE steps model zero-CPS intervals.
     static final double MIN_BASE_CPS = 0.45;
     static final int DEFAULT_ERROR_PERCENT = 3;
@@ -26,7 +21,6 @@ final class HumanTyper {
     static final int MAX_ERROR_PERCENT = 10;
     static final int MAX_PAUSE_SECONDS = 120;
     private static final double END_FATIGUE_SLOWDOWN = 0.08;
-    private static final int MAX_VERTICAL_CORRECTION_COLUMN = 120;
 
     static final class Step {
         final int type;
@@ -39,20 +33,6 @@ final class HumanTyper {
             this.ch = ch;
             this.delayMs = delayMs;
             this.injected = injected;
-        }
-    }
-
-    private static final class Correction {
-        final int sourceIndex;
-        final int triggerIndex;
-        final int sourceColumn;
-        final char replacement;
-
-        Correction(int sourceIndex, int triggerIndex, int sourceColumn, char replacement) {
-            this.sourceIndex = sourceIndex;
-            this.triggerIndex = triggerIndex;
-            this.sourceColumn = sourceColumn;
-            this.replacement = replacement;
         }
     }
 
@@ -136,7 +116,6 @@ final class HumanTyper {
 
     List<Step> plan(String text) {
         List<Step> steps = new ArrayList<>();
-        List<Correction> pendingCorrections = new ArrayList<>();
         rnd = new Random(seed);
         drift = 1.0;
         paceCps = baseCps;
@@ -153,13 +132,12 @@ final class HumanTyper {
         int lastCodePauseAt = -1000;
         int i = 0;
         while (i < text.length()) {
-            appendDueCorrections(text, i, pendingCorrections, steps);
             char c = text.charAt(i);
             double progress = progressAt(i, text.length());
             if (typosEnabled && isLetter(c) && i - lastTypo > 12
                     && rnd.nextDouble() < errorRate) {
                 lastTypo = i;
-                int consumed = typo(text, i, previous, progress, steps, pendingCorrections);
+                int consumed = typo(text, i, previous, progress, steps);
                 previous = text.charAt(Math.min(text.length() - 1, i + consumed - 1));
                 i += consumed;
                 sincePause += consumed;
@@ -189,7 +167,6 @@ final class HumanTyper {
                 nextPauseAt = 250 + rnd.nextInt(351);
             }
         }
-        appendDueCorrections(text, text.length(), pendingCorrections, steps);
         return steps;
     }
 
@@ -239,42 +216,32 @@ final class HumanTyper {
     }
 
     private int typo(String text, int index, char previous, double progress,
-                     List<Step> out, List<Correction> pendingCorrections) {
+                     List<Step> out) {
         plannedTypoEvents++;
         char first = text.charAt(index);
         String correct = String.valueOf(first);
         String wrong;
         int consumed = 1;
         boolean correctIt = rnd.nextDouble() < 0.65;
-        Correction target = correctIt ? correctionTarget(text, index, first) : null;
-        if (target != null && hasPendingCorrectionForLine(pendingCorrections,
-                target.sourceIndex - target.sourceColumn)) target = null;
-        boolean correctLater = target != null && rnd.nextDouble() < 0.40;
-
-        if (correctLater) {
-            // Keep the edit one character wide so the cursor can return to the same place.
+        int roll = rnd.nextInt(100);
+        if (roll < 55) {
             wrong = String.valueOf(neighbor(first));
+        } else if (roll < 72) {
+            wrong = String.valueOf(Character.isUpperCase(first)
+                    ? Character.toLowerCase(first) : Character.toUpperCase(first));
+        } else if (index + 1 < text.length() && isLetter(text.charAt(index + 1))
+                && text.charAt(index + 1) != first) {
+            char second = text.charAt(index + 1);
+            correct = "" + first + second;
+            wrong = "" + second + first;
+            consumed = 2;
         } else {
-            int roll = rnd.nextInt(100);
-            if (roll < 55) {
-                wrong = String.valueOf(neighbor(first));
-            } else if (roll < 72) {
-                wrong = String.valueOf(Character.isUpperCase(first)
-                        ? Character.toLowerCase(first) : Character.toUpperCase(first));
-            } else if (index + 1 < text.length() && isLetter(text.charAt(index + 1))
-                    && text.charAt(index + 1) != first) {
-                char second = text.charAt(index + 1);
-                correct = "" + first + second;
-                wrong = "" + second + first;
-                consumed = 2;
-            } else {
-                wrong = String.valueOf(neighbor(first));
-            }
+            wrong = String.valueOf(neighbor(first));
         }
 
         if (correctIt) plannedCorrectedTypos++;
         else plannedUncorrectedTypos++;
-        int lookCount = correctIt && !correctLater ? Math.min(2 + rnd.nextInt(4),
+        int lookCount = correctIt ? Math.min(2 + rnd.nextInt(4),
                 lineRemaining(text, index + consumed)) : 0;
         String look = text.substring(index + consumed, index + consumed + lookCount);
         char previousTyped = previous;
@@ -285,9 +252,8 @@ final class HumanTyper {
             previousTyped = ch;
         }
 
-        if (correctLater) {
-            pendingCorrections.add(target);
-        } else if (correctIt) {
+        if (correctIt) {
+            // Correct only the just-typed segment at the current insertion point; never navigate lines.
             out.add(new Step(PAUSE, '\0', 350 + rnd.nextInt(1800), true));
             burstLeft = 0;
             paceCharsRemaining = 0;
@@ -304,63 +270,6 @@ final class HumanTyper {
             }
         }
         return consumed + lookCount;
-    }
-
-    /** Schedule a one-character fix after the next line, enabling a safe up-and-back cursor path. */
-    private static Correction correctionTarget(String text, int index, char replacement) {
-        int sourceLineStart = text.lastIndexOf('\n', index - 1) + 1;
-        int sourceLineEnd = text.indexOf('\n', index);
-        int sourceColumn = index - sourceLineStart;
-        if (sourceColumn > MAX_VERTICAL_CORRECTION_COLUMN || sourceLineEnd < 0) return null;
-        int laterLineStart = sourceLineEnd + 1;
-        if (laterLineStart >= text.length()) return null;
-        int triggerIndex = text.indexOf('\n', laterLineStart);
-        if (triggerIndex < 0) triggerIndex = text.length();
-        return new Correction(index, triggerIndex, sourceColumn, replacement);
-    }
-
-    private static boolean hasPendingCorrectionForLine(List<Correction> pendingCorrections,
-                                                       int lineStart) {
-        for (Correction correction : pendingCorrections) {
-            if (correction.sourceIndex - correction.sourceColumn == lineStart) return true;
-        }
-        return false;
-    }
-
-    private void appendDueCorrections(String text, int currentIndex,
-                                     List<Correction> pendingCorrections, List<Step> out) {
-        for (int i = 0; i < pendingCorrections.size();) {
-            Correction correction = pendingCorrections.get(i);
-            if (correction.triggerIndex != currentIndex) {
-                i++;
-                continue;
-            }
-            appendVerticalCorrection(text, correction, out);
-            pendingCorrections.remove(i);
-        }
-    }
-
-    private void appendVerticalCorrection(String text, Correction correction, List<Step> out) {
-        // The insertion point is at the next line's end; anchor both vertical moves at line starts.
-        out.add(new Step(PAUSE, '\0', 350 + rnd.nextInt(1800), true));
-        paceCharsRemaining = 0;
-        drift = 1.0;
-        addCursorStep(out, CURSOR_HOME);
-        addCursorStep(out, CURSOR_UP);
-        for (int i = 0; i <= correction.sourceColumn; i++) addCursorStep(out, CURSOR_RIGHT);
-        out.add(new Step(BACKSPACE, '\0', 80 + rnd.nextInt(450), true));
-        char previous = correction.sourceIndex == 0 ? '\n' : text.charAt(correction.sourceIndex - 1);
-        out.add(new Step(CHAR, correction.replacement,
-                delayFor(previous, correction.replacement,
-                        progressAt(correction.sourceIndex, text.length())), true));
-        addCursorStep(out, CURSOR_HOME);
-        addCursorStep(out, CURSOR_DOWN);
-        addCursorStep(out, CURSOR_END);
-        burstLeft = 0;
-    }
-
-    private void addCursorStep(List<Step> out, int type) {
-        out.add(new Step(type, '\0', 70 + rnd.nextInt(150), true));
     }
 
     private long pauseDurationMs() {

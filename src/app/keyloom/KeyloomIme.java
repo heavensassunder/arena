@@ -255,11 +255,6 @@ public final class KeyloomIme extends InputMethodService {
             return connection.deleteSurroundingText(1, 0)
                     || sendLabKey(connection, KeyEvent.KEYCODE_DEL);
         }
-        if (step.type == HumanTyper.CURSOR_UP) return sendLabKey(connection, KeyEvent.KEYCODE_DPAD_UP);
-        if (step.type == HumanTyper.CURSOR_DOWN) return sendLabKey(connection, KeyEvent.KEYCODE_DPAD_DOWN);
-        if (step.type == HumanTyper.CURSOR_RIGHT) return sendLabKey(connection, KeyEvent.KEYCODE_DPAD_RIGHT);
-        if (step.type == HumanTyper.CURSOR_HOME) return sendLabKey(connection, KeyEvent.KEYCODE_MOVE_HOME);
-        if (step.type == HumanTyper.CURSOR_END) return sendLabKey(connection, KeyEvent.KEYCODE_MOVE_END);
         return false;
     }
 
