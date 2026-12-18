@@ -20,7 +20,8 @@ public final class CoreTest {
         labControlsAndSkip();
         labFatigueAndShiftTiming();
         labPaceAndVerticalCorrection();
-        System.out.println("Passed: draft retention/preflight, HID key mapping, ordinary typing, stop/failure/pause, and Lab Mode controls/plan/log/pacing/cursor corrections");
+        labCodeAwarePauses();
+        System.out.println("Passed: draft retention/preflight, HID key mapping, ordinary typing, stop/failure/pause, and Lab Mode controls/plan/log/pacing/syntax pauses/cursor corrections");
     }
 
     private static void drafts() {
@@ -198,7 +199,7 @@ public final class CoreTest {
         assert maxOneSecondRests.plannedTypoEvents() == 0;
         int maxOneSecondPauseCount = 0;
         for (HumanTyper.Step step : maxOneSecondRests.plan(text)) {
-            if (step.type == HumanTyper.PAUSE) {
+            if (step.type == HumanTyper.PAUSE && !step.injected) {
                 maxOneSecondPauseCount++;
                 assert step.delayMs <= 1000;
             }
@@ -268,14 +269,27 @@ public final class CoreTest {
                 HumanTyper.PAUSES_NONE).plan(sample.toString());
         long fastestDelay = Long.MAX_VALUE;
         long slowestDelay = 0;
+        long minWindowAverage = Long.MAX_VALUE;
+        long maxWindowAverage = 0;
+        long windowTotal = 0;
+        int windowChars = 0;
         long minIntervalMs = (long) Math.ceil(1000.0 / HumanTyper.MAX_CPS);
         for (HumanTyper.Step step : pacePlan) {
             if (step.type != HumanTyper.CHAR) continue;
             fastestDelay = Math.min(fastestDelay, step.delayMs);
             slowestDelay = Math.max(slowestDelay, step.delayMs);
             assert step.delayMs >= minIntervalMs;
+            windowTotal += step.delayMs;
+            if (++windowChars == 4) {
+                long average = windowTotal / windowChars;
+                minWindowAverage = Math.min(minWindowAverage, average);
+                maxWindowAverage = Math.max(maxWindowAverage, average);
+                windowTotal = 0;
+                windowChars = 0;
+            }
         }
         assert slowestDelay > fastestDelay;
+        assert maxWindowAverage - minWindowAverage > 300;
 
         String text = "a\nb\nc";
         boolean exercisedVerticalCorrection = false;
@@ -303,6 +317,54 @@ public final class CoreTest {
             break;
         }
         assert exercisedVerticalCorrection;
+    }
+
+    private static void labCodeAwarePauses() {
+        String text = "if (ready) {\n    total = value + 1;\n}\nreturn total;";
+        boolean sawCodePause = false;
+        for (long seed = 0; seed < 256; seed++) {
+            HumanTyper profile = HumanTyper.randomProfile(seed * 65537L,
+                    false, 0, 0, 0);
+            List<HumanTyper.Step> plan = profile.plan(text);
+            int sourcePosition = 0;
+            boolean sawThisSeed = false;
+            for (HumanTyper.Step step : plan) {
+                if (step.type == HumanTyper.CHAR) {
+                    sourcePosition++;
+                } else if (step.type == HumanTyper.PAUSE) {
+                    assert step.injected && step.delayMs >= 120 && step.delayMs <= 2500;
+                    assert sourcePosition > 0 && sourcePosition < text.length();
+                    char previous = text.charAt(sourcePosition - 1);
+                    char next = text.charAt(sourcePosition);
+                    boolean codeBoundary = previous == '}' || previous == '{' || previous == ';'
+                            || previous == ':' || previous == ',' || previous == ')'
+                            || previous == ']' || (isCodeOperator(previous) && next == ' ')
+                            || (previous == '\n' && (next == ' ' || structuralLineBoundary(text, sourcePosition)));
+                    assert codeBoundary;
+                    sawThisSeed = true;
+                } else {
+                    throw new AssertionError("Unexpected action without simulated typos: " + step.type);
+                }
+            }
+            assert profile.plannedAutomaticPauses() == 0;
+            if (sawThisSeed) {
+                sawCodePause = true;
+                break;
+            }
+        }
+        assert sawCodePause;
+    }
+
+    private static boolean isCodeOperator(char character) {
+        return "=+-*/%<>!&|^?".indexOf(character) >= 0;
+    }
+
+    private static boolean structuralLineBoundary(String text, int nextIndex) {
+        int lineStart = text.lastIndexOf('\n', nextIndex - 2) + 1;
+        String completedLine = text.substring(lineStart, nextIndex - 1).trim();
+        return completedLine.endsWith(":") || completedLine.endsWith("{")
+                || completedLine.endsWith("}") || completedLine.startsWith("def ")
+                || completedLine.startsWith("class ") || completedLine.startsWith("function ");
     }
 
     private static String replayLabSteps(List<HumanTyper.Step> plan) {

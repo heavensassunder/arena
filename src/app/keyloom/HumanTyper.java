@@ -18,7 +18,7 @@ final class HumanTyper {
     static final int PAUSES_SHORT = 1;
     static final int PAUSES_NONE = 2;
     static final double MAX_CPS = 3.5;
-    static final int PLAN_VERSION = 2;
+    static final int PLAN_VERSION = 3;
     // Active typing stays above zero; explicit PAUSE steps model zero-CPS intervals.
     static final double MIN_BASE_CPS = 0.45;
     static final int DEFAULT_ERROR_PERCENT = 3;
@@ -63,10 +63,13 @@ final class HumanTyper {
     final double baseCps;
     final double errorRate;
     final boolean typosEnabled;
+    final boolean codePausesEnabled;
     final int pauseChancePercent;
     final int maxPauseSeconds;
     private Random rnd;
     private double drift = 1.0;
+    private double paceCps;
+    private int paceCharsRemaining;
     private int burstLeft;
     private int plannedTypoEvents;
     private int plannedCorrectedTypos;
@@ -74,14 +77,16 @@ final class HumanTyper {
     private int plannedAutomaticPauses;
 
     HumanTyper(long seed, double baseCps, double errorRate) {
-        this(seed, baseCps, errorRate, true, DEFAULT_PAUSE_CHANCE_PERCENT, MAX_PAUSE_SECONDS);
+        this(seed, baseCps, errorRate, true, DEFAULT_PAUSE_CHANCE_PERCENT,
+                MAX_PAUSE_SECONDS, true);
     }
 
     private HumanTyper(long seed, double baseCps, double errorRate, boolean typosEnabled,
-                       int pauseChancePercent, int maxPauseSeconds) {
+                       int pauseChancePercent, int maxPauseSeconds, boolean codePausesEnabled) {
         this.seed = seed;
         this.baseCps = Math.max(MIN_BASE_CPS, Math.min(MAX_CPS, baseCps));
         this.typosEnabled = typosEnabled;
+        this.codePausesEnabled = codePausesEnabled;
         this.errorRate = typosEnabled ? Math.max(0, Math.min(1, errorRate)) : 0;
         this.pauseChancePercent = Math.max(0, Math.min(100, pauseChancePercent));
         this.maxPauseSeconds = Math.max(0, Math.min(MAX_PAUSE_SECONDS, maxPauseSeconds));
@@ -95,7 +100,7 @@ final class HumanTyper {
 
     static HumanTyper randomProfile(long seed, boolean typosEnabled, int pauseStyle) {
         if (pauseStyle == PAUSES_NONE) {
-            return randomProfile(seed, typosEnabled, DEFAULT_ERROR_PERCENT, 0, 0);
+            return randomProfile(seed, typosEnabled, DEFAULT_ERROR_PERCENT, 0, 0, false);
         }
         int maxPause = pauseStyle == PAUSES_SHORT ? 15 : MAX_PAUSE_SECONDS;
         return randomProfile(seed, typosEnabled, DEFAULT_ERROR_PERCENT,
@@ -104,11 +109,18 @@ final class HumanTyper {
 
     static HumanTyper randomProfile(long seed, boolean typosEnabled, int errorPercent,
                                     int pauseChancePercent, int maxPauseSeconds) {
+        return randomProfile(seed, typosEnabled, errorPercent, pauseChancePercent,
+                maxPauseSeconds, true);
+    }
+
+    private static HumanTyper randomProfile(long seed, boolean typosEnabled, int errorPercent,
+                                            int pauseChancePercent, int maxPauseSeconds,
+                                            boolean codePausesEnabled) {
         Random profile = new Random(seed ^ 0x5deece66dL);
         double baseCps = MIN_BASE_CPS + profile.nextDouble() * (MAX_CPS - MIN_BASE_CPS);
         double errorRate = Math.max(0, Math.min(MAX_ERROR_PERCENT, errorPercent)) / 100.0;
         return new HumanTyper(seed, baseCps, errorRate, typosEnabled,
-                pauseChancePercent, maxPauseSeconds);
+                pauseChancePercent, maxPauseSeconds, codePausesEnabled);
     }
 
     int plannedTypoEvents() { return plannedTypoEvents; }
@@ -127,6 +139,8 @@ final class HumanTyper {
         List<Correction> pendingCorrections = new ArrayList<>();
         rnd = new Random(seed);
         drift = 1.0;
+        paceCps = baseCps;
+        paceCharsRemaining = 0;
         burstLeft = 0;
         plannedTypoEvents = 0;
         plannedCorrectedTypos = 0;
@@ -136,6 +150,7 @@ final class HumanTyper {
         int lastTypo = -100;
         int sincePause = 0;
         int nextPauseAt = 250 + rnd.nextInt(351);
+        int lastCodePauseAt = -1000;
         int i = 0;
         while (i < text.length()) {
             appendDueCorrections(text, i, pendingCorrections, steps);
@@ -155,15 +170,20 @@ final class HumanTyper {
                 sincePause++;
             }
 
+            boolean codePauseAdded = codePausesEnabled
+                    && appendCodePause(text, i, lastCodePauseAt, steps);
+            if (codePauseAdded) lastCodePauseAt = i;
             boolean pauseOpportunity = sincePause >= nextPauseAt;
             boolean forcedOpportunity = sincePause >= nextPauseAt + 300;
             if (pauseOpportunity && (isStructuralBoundary(text, i) || forcedOpportunity)) {
                 // Prefer a code boundary, but never let a long line defer the next opportunity indefinitely.
                 double pauseChance = maxPauseSeconds == 0 ? 0 : pauseChancePercent / 100.0;
-                if (pauseChance > 0 && rnd.nextDouble() < pauseChance) {
+                if (pauseChance > 0 && !codePauseAdded && rnd.nextDouble() < pauseChance) {
                     steps.add(new Step(PAUSE, '\0', pauseDurationMs(), false));
                     plannedAutomaticPauses++;
                     burstLeft = 0;
+                    paceCharsRemaining = 0;
+                    drift = 1.0;
                 }
                 sincePause = 0;
                 nextPauseAt = 250 + rnd.nextInt(351);
@@ -171,6 +191,38 @@ final class HumanTyper {
         }
         appendDueCorrections(text, text.length(), pendingCorrections, steps);
         return steps;
+    }
+
+    private boolean appendCodePause(String text, int nextIndex, int lastCodePauseAt,
+                                    List<Step> out) {
+        if (nextIndex <= 0 || nextIndex >= text.length() || nextIndex - lastCodePauseAt < 8) return false;
+        int kind = codePauseKind(text, nextIndex);
+        if (kind == 0) return false;
+        int chance = kind == 3 ? 35 : kind == 2 ? 22 : 10;
+        if (rnd.nextInt(100) >= chance) return false;
+        long duration = kind == 3 ? 500 + rnd.nextInt(2001)
+                : kind == 2 ? 250 + rnd.nextInt(1001) : 120 + rnd.nextInt(481);
+        out.add(new Step(PAUSE, '\0', duration, true));
+        burstLeft = 0;
+        paceCharsRemaining = 0;
+        drift = 1.0;
+        return true;
+    }
+
+    private static int codePauseKind(String text, int nextIndex) {
+        char previous = text.charAt(nextIndex - 1);
+        if (previous == '}') return 3;
+        if (previous == '{' || previous == ';' || previous == ':') return 2;
+        if (previous == ',' || previous == ')' || previous == ']') return 1;
+        if (previous == '\n') {
+            if (isStructuralBoundary(text, nextIndex)) return 2;
+            if (text.charAt(nextIndex) == ' ') return 1;
+        }
+        return isCodeOperator(previous) && text.charAt(nextIndex) == ' ' ? 1 : 0;
+    }
+
+    private static boolean isCodeOperator(char character) {
+        return "=+-*/%<>!&|^?".indexOf(character) >= 0;
     }
 
     private static boolean isStructuralBoundary(String text, int nextIndex) {
@@ -238,6 +290,8 @@ final class HumanTyper {
         } else if (correctIt) {
             out.add(new Step(PAUSE, '\0', 350 + rnd.nextInt(1800), true));
             burstLeft = 0;
+            paceCharsRemaining = 0;
+            drift = 1.0;
             for (int j = 0; j < mistaken.length(); j++) {
                 out.add(new Step(BACKSPACE, '\0', j == 0 ? 80 + rnd.nextInt(450)
                         : 45 + rnd.nextInt(105), true));
@@ -289,6 +343,8 @@ final class HumanTyper {
     private void appendVerticalCorrection(String text, Correction correction, List<Step> out) {
         // The insertion point is at the next line's end; anchor both vertical moves at line starts.
         out.add(new Step(PAUSE, '\0', 350 + rnd.nextInt(1800), true));
+        paceCharsRemaining = 0;
+        drift = 1.0;
         addCursorStep(out, CURSOR_HOME);
         addCursorStep(out, CURSOR_UP);
         for (int i = 0; i <= correction.sourceColumn; i++) addCursorStep(out, CURSOR_RIGHT);
@@ -334,13 +390,23 @@ final class HumanTyper {
         return 1.0 + END_FATIGUE_SLOWDOWN * bounded;
     }
 
+    private void choosePaceBand() {
+        double sampledCps = MIN_BASE_CPS + rnd.nextDouble() * (MAX_CPS - MIN_BASE_CPS);
+        paceCps = Math.max(MIN_BASE_CPS,
+                Math.min(MAX_CPS, paceCps * 0.35 + sampledCps * 0.65));
+        double activeSeconds = 0.8 + rnd.nextDouble() * 1.2;
+        paceCharsRemaining = Math.max(1, Math.min(8, (int) Math.ceil(paceCps * activeSeconds)));
+    }
+
     private long delayFor(char previous, char current, double progress) {
+        if (paceCharsRemaining <= 0) choosePaceBand();
+        paceCharsRemaining--;
         double fatigue = fatigueFactorAt(progress);
-        double mean = 1000.0 / baseCps * fatigue;
-        double sigma = 0.60;
+        double mean = 1000.0 / paceCps * fatigue;
+        double sigma = 0.28;
         double sample = Math.exp(Math.log(mean) - sigma * sigma / 2 + sigma * rnd.nextGaussian());
-        drift = Math.max(0.60, Math.min(1.60,
-                drift + rnd.nextGaussian() * 0.025 + (1.0 - drift) * 0.02));
+        drift = Math.max(0.82, Math.min(1.22,
+                drift + rnd.nextGaussian() * 0.012 + (1.0 - drift) * 0.035));
         sample *= drift;
         if (burstLeft > 0) {
             sample *= 0.90;
@@ -356,9 +422,18 @@ final class HumanTyper {
                 ? 150 + rnd.nextInt(251) : 0; // Brief delay when Shift is engaged for a capital.
         if (previous == '\n') {
             sample += 200 + rnd.nextInt(300);
+            if (current == ' ') sample += 100 + rnd.nextInt(401); // Hesitate on an indented line.
             if (rnd.nextDouble() < 0.25) sample += 400 + rnd.nextInt(1400);
-        } else if ((previous == '{' || previous == ';' || previous == ':') && rnd.nextDouble() < 0.15) {
-            sample += 400 + rnd.nextInt(800);
+        } else if (previous == '}' && rnd.nextDouble() < 0.35) {
+            sample += 500 + rnd.nextInt(2001); // Longer think after closing a block.
+        } else if ((previous == '{' || previous == ';' || previous == ':')
+                && rnd.nextDouble() < 0.20) {
+            sample += 250 + rnd.nextInt(1001);
+        } else if ((previous == ',' || previous == ')' || previous == ']')
+                && rnd.nextDouble() < 0.10) {
+            sample += 120 + rnd.nextInt(481);
+        } else if (isCodeOperator(previous) && current == ' ' && rnd.nextDouble() < 0.14) {
+            sample += 150 + rnd.nextInt(551);
         }
         if (rnd.nextDouble() < 0.008 * (1.0 + 0.10 * progress))
             sample += 2000 + rnd.nextInt(3000);
